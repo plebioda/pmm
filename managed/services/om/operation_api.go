@@ -243,7 +243,17 @@ func operationToProto(op *models.OmOperation) *omv1.Operation {
 		NotBefore:         optTimestamp(op.NotBefore),
 		DeadlineAt:        optTimestamp(op.DeadlineAt),
 		ResidualHosts:     residualHostsToProto(op),
+		TargetNodeIds:     operationTargetNodeIDs(op),
 	}
+}
+
+// operationTargetNodeIDs returns an install's target node ids, so a client can mark those nodes
+// installing before the bootstrap run exists; nil for a kind that targets no nodes.
+func operationTargetNodeIDs(op *models.OmOperation) []string {
+	if op.Kind != installKind {
+		return nil
+	}
+	return installParamsOf(op).NodeIDs
 }
 
 // residualHostsToProto maps an operation's recorded residual hosts to their wire form; a record

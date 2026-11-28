@@ -632,6 +632,10 @@ type AbandonOperationOKBodyOperation struct {
 	// Per-host cleanup outcome a destructive kind records when a run is abandoned partway;
 	// empty for an operation that recorded none.
 	ResidualHosts []*AbandonOperationOKBodyOperationResidualHostsItems0 `json:"residual_hosts"`
+
+	// The nodes an install targets, from its sealed plan. A client can mark these nodes as
+	// installing before the bootstrap run exists; empty for a kind that targets no nodes.
+	TargetNodeIds []string `json:"target_node_ids"`
 }
 
 // Validate validates this abandon operation OK body operation

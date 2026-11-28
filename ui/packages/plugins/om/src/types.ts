@@ -901,6 +901,8 @@ export interface OmOperation {
   deadline_at?: string | null;
   /** Per-host cleanup outcomes recorded when the operation was abandoned partway. Empty otherwise. */
   residual_hosts: OmResidualHost[];
+  /** The nodes an install targets, so a node reads as installing before its bootstrap run exists. */
+  target_node_ids?: string[];
 }
 
 /** One dispatch within an operation, from `GET /v1/om/operations/{id}`. */

@@ -38646,6 +38646,14 @@
                           }
                         },
                         "x-order": 18
+                      },
+                      "target_node_ids": {
+                        "description": "The nodes an install targets, from its sealed plan. A client can mark these nodes as\ninstalling before the bootstrap run exists; empty for a kind that targets no nodes.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "x-order": 19
                       }
                     }
                   },
@@ -38847,6 +38855,14 @@
                         }
                       },
                       "x-order": 18
+                    },
+                    "target_node_ids": {
+                      "description": "The nodes an install targets, from its sealed plan. A client can mark these nodes as\ninstalling before the bootstrap run exists; empty for a kind that targets no nodes.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "x-order": 19
                     }
                   },
                   "x-order": 0
@@ -39310,6 +39326,14 @@
                         }
                       },
                       "x-order": 18
+                    },
+                    "target_node_ids": {
+                      "description": "The nodes an install targets, from its sealed plan. A client can mark these nodes as\ninstalling before the bootstrap run exists; empty for a kind that targets no nodes.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "x-order": 19
                     }
                   },
                   "x-order": 0
@@ -39527,6 +39551,14 @@
                         }
                       },
                       "x-order": 18
+                    },
+                    "target_node_ids": {
+                      "description": "The nodes an install targets, from its sealed plan. A client can mark these nodes as\ninstalling before the bootstrap run exists; empty for a kind that targets no nodes.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "x-order": 19
                     }
                   },
                   "x-order": 0
@@ -39750,6 +39782,14 @@
                         }
                       },
                       "x-order": 18
+                    },
+                    "target_node_ids": {
+                      "description": "The nodes an install targets, from its sealed plan. A client can mark these nodes as\ninstalling before the bootstrap run exists; empty for a kind that targets no nodes.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "x-order": 19
                     }
                   },
                   "x-order": 0
@@ -39967,6 +40007,14 @@
                         }
                       },
                       "x-order": 18
+                    },
+                    "target_node_ids": {
+                      "description": "The nodes an install targets, from its sealed plan. A client can mark these nodes as\ninstalling before the bootstrap run exists; empty for a kind that targets no nodes.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "x-order": 19
                     }
                   },
                   "x-order": 0
@@ -40184,6 +40232,14 @@
                         }
                       },
                       "x-order": 18
+                    },
+                    "target_node_ids": {
+                      "description": "The nodes an install targets, from its sealed plan. A client can mark these nodes as\ninstalling before the bootstrap run exists; empty for a kind that targets no nodes.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "x-order": 19
                     }
                   },
                   "x-order": 0

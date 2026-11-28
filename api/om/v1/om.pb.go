@@ -6331,6 +6331,9 @@ type Operation struct {
 	// Per-host cleanup outcome a destructive kind records when a run is abandoned partway;
 	// empty for an operation that recorded none.
 	ResidualHosts []*ResidualHost `protobuf:"bytes,19,rep,name=residual_hosts,json=residualHosts,proto3" json:"residual_hosts,omitempty"`
+	// The nodes an install targets, from its sealed plan. A client can mark these nodes as
+	// installing before the bootstrap run exists; empty for a kind that targets no nodes.
+	TargetNodeIds []string `protobuf:"bytes,20,rep,name=target_node_ids,json=targetNodeIds,proto3" json:"target_node_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6494,6 +6497,13 @@ func (x *Operation) GetDeadlineAt() *timestamppb.Timestamp {
 func (x *Operation) GetResidualHosts() []*ResidualHost {
 	if x != nil {
 		return x.ResidualHosts
+	}
+	return nil
+}
+
+func (x *Operation) GetTargetNodeIds() []string {
+	if x != nil {
+		return x.TargetNodeIds
 	}
 	return nil
 }
@@ -7815,7 +7825,7 @@ const file_om_v1_om_proto_rawDesc = "" +
 	"\x03key\x18\x02 \x01(\tB\a\xfaB\x04r\x02\x10\x01R\x03keyB\r\n" +
 	"\v_cluster_id\"9\n" +
 	"\x1dDeleteSettingOverrideResponse\x12\x18\n" +
-	"\aremoved\x18\x01 \x01(\bR\aremoved\"\x8f\a\n" +
+	"\aremoved\x18\x01 \x01(\bR\aremoved\"\xb7\a\n" +
 	"\tOperation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12!\n" +
@@ -7843,7 +7853,8 @@ const file_om_v1_om_proto_rawDesc = "" +
 	"not_before\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tnotBefore\x12;\n" +
 	"\vdeadline_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"deadlineAt\x12:\n" +
-	"\x0eresidual_hosts\x18\x13 \x03(\v2\x13.om.v1.ResidualHostR\rresidualHostsB\r\n" +
+	"\x0eresidual_hosts\x18\x13 \x03(\v2\x13.om.v1.ResidualHostR\rresidualHosts\x12&\n" +
+	"\x0ftarget_node_ids\x18\x14 \x03(\tR\rtargetNodeIdsB\r\n" +
 	"\v_cluster_idB\x16\n" +
 	"\x14_parent_operation_idB\x10\n" +
 	"\x0e_report_digestB\r\n" +

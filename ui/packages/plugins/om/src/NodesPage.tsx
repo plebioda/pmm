@@ -81,6 +81,7 @@ import {
 import {
   isOperationBusy,
   isOperationPending,
+  isOperationProgressing,
   useOmOperations,
 } from './operationHooks';
 import { UninstallDialog } from './components/UninstallDialog';
@@ -881,12 +882,27 @@ export const NodesPage = () => {
   // different one.
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
   const bootstrapRuns = useOmBootstrapRuns();
+  const operations = useOmOperations();
+  // The nodes an in-progress install targets, read from the operation, which exists before its
+  // bootstrap run does -- so a just-started install shows on the node without waiting for the run.
+  const installingNodeIds = useMemo(() => {
+    const installing = new Set<string>();
+    for (const op of operations.data ?? []) {
+      if (op.kind === 'install' && isOperationProgressing(op)) {
+        for (const nodeId of op.target_node_ids ?? []) {
+          installing.add(nodeId);
+        }
+      }
+    }
+    return installing;
+  }, [operations.data]);
   // Keyed by executor host, not node id: a bootstrap run's own `hosts` field
   // is the Nomad executor hostname (TriggerHostBootstrap's own doc comment on
   // why), which is what `OmHostRow.executor_host` carries too. PMM's own
   // inventory has no notion of an in-flight om_bootstrap run at all -- the
   // two apps don't share state -- so this is computed here by joining the
-  // two queries rather than read off either row directly.
+  // two queries. An install's run is created a few ticks after its operation,
+  // so its target nodes are bridged in by executor host from the operation too.
   const busyExecutorHosts = useMemo(() => {
     const busy = new Set<string>();
     for (const run of bootstrapRuns.data ?? []) {
@@ -897,9 +913,13 @@ export const NodesPage = () => {
         busy.add(host.host);
       }
     }
+    for (const host of data ?? []) {
+      if (host.executor_host && installingNodeIds.has(host.node_id)) {
+        busy.add(host.executor_host);
+      }
+    }
     return busy;
-  }, [bootstrapRuns.data]);
-  const operations = useOmOperations();
+  }, [bootstrapRuns.data, installingNodeIds, data]);
   // Clusters with an open operation, so a second trigger stays visible but disabled. Gated
   // on the cluster id, not a row's executor, so it is not wrongly enabled on a sibling member.
   const busyClusterIds = useMemo(() => {
