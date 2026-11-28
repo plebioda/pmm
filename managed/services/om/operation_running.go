@@ -61,6 +61,12 @@ const (
 	RunOperationRolledBack RunOutcome = "operation_rolled_back"
 )
 
+// stepKey identifies a planned step by its phase, name and target, so per-target steps that share a
+// phase and name - a teardown's stop/remove/forget on each member - are tracked as distinct dispatches.
+func stepKey(phase, step string, targetKind models.OmStepTargetKind, targetID string) string {
+	return phase + "/" + step + "/" + string(targetKind) + "/" + targetID
+}
+
 // driveRunning advances a running operation by one tick: it dispatches the next not-yet-succeeded
 // step through the fence and records its result, or finalises the operation when every step is done.
 func driveRunning(ctx context.Context, db *reform.DB, operationID string, kind OperationKind, executor StepExecutor, cachedEpoch int64) (RunOutcome, error) {
@@ -71,7 +77,7 @@ func driveRunning(ctx context.Context, db *reform.DB, operationID string, kind O
 	done := succeededSteps(steps)
 	pending := nonTerminalStepByPlan(steps)
 	for _, plan := range kind.Steps(op) {
-		key := plan.Phase + "/" + plan.Step
+		key := stepKey(plan.Phase, plan.Step, plan.TargetKind, plan.TargetID)
 		if done[key] {
 			continue
 		}
@@ -100,26 +106,26 @@ func driveRunning(ctx context.Context, db *reform.DB, operationID string, kind O
 	return RunOperationSucceeded, nil
 }
 
-// succeededSteps indexes the already-succeeded steps by phase and step name.
+// succeededSteps indexes the already-succeeded steps by phase, step name and target.
 func succeededSteps(steps []*models.OmOperationStep) map[string]bool {
 	done := make(map[string]bool, len(steps))
 	for _, s := range steps {
 		if s.Status == models.OmStepSucceeded {
-			done[s.Phase+"/"+s.Step] = true
+			done[stepKey(s.Phase, s.Step, s.TargetKind, s.TargetID)] = true
 		}
 	}
 	return done
 }
 
-// nonTerminalStepByPlan indexes the in-flight steps (dispatched, running or unknown) by phase and step
-// name, so the driver re-probes an already-dispatched step rather than opening a second one.
+// nonTerminalStepByPlan indexes the in-flight steps (dispatched, running or unknown) by phase, step
+// name and target, so the driver re-probes an already-dispatched step rather than opening a second one.
 func nonTerminalStepByPlan(steps []*models.OmOperationStep) map[string]*models.OmOperationStep {
 	pending := make(map[string]*models.OmOperationStep)
 	for _, s := range steps {
 		if s.Status == models.OmStepSucceeded || s.Status == models.OmStepFailed {
 			continue
 		}
-		pending[s.Phase+"/"+s.Step] = s
+		pending[stepKey(s.Phase, s.Step, s.TargetKind, s.TargetID)] = s
 	}
 	return pending
 }
