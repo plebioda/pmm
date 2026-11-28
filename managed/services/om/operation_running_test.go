@@ -19,6 +19,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/reform.v1"
@@ -244,6 +245,50 @@ func TestDriveRunningGenuineFailureKeepsLocksWithoutCompensating(t *testing.T) {
 	require.NoError(t, db.QueryRow(
 		"SELECT count(*) FROM om_attention WHERE cluster_id = $1 AND reason = 'operation_failed' AND resolved_at IS NULL", clusterID).Scan(&failed))
 	assert.Equal(t, 1, failed, "a genuine failure raises operation_failed attention")
+}
+
+// multiTargetKind runs one step, with a shared phase and name, on each of several targets - the shape
+// of a teardown's per-member steps.
+func multiTargetKind(targets []string) OperationKind {
+	return OperationKind{
+		Kind: "test",
+		LockSet: func(op *models.OmOperation) []LockResource {
+			return []LockResource{{Kind: "cluster", ID: *op.ClusterID, Mode: models.OmLockExclusive}}
+		},
+		Steps: func(_ *models.OmOperation) []StepPlan {
+			plans := make([]StepPlan, 0, len(targets))
+			for _, target := range targets {
+				plans = append(plans, StepPlan{Phase: "host", Step: "teardown", TargetKind: models.OmStepTargetNode, TargetID: target})
+			}
+			return plans
+		},
+	}
+}
+
+func TestDriveRunningDispatchesEveryTargetOfASharedStep(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	opID, epoch := runningOp(t, db, clusterID)
+	targets := []string{uuid.New().String(), uuid.New().String(), uuid.New().String()}
+	kind := multiTargetKind(targets)
+
+	var outcome RunOutcome
+	for range len(targets) + 2 {
+		var err error
+		outcome, err = driveRunning(t.Context(), db, opID, kind, &fakeExecutor{result: StepResultOk}, epoch)
+		require.NoError(t, err)
+		if outcome == RunOperationSucceeded {
+			break
+		}
+		require.Equal(t, RunStepSucceeded, outcome)
+	}
+	assert.Equal(t, RunOperationSucceeded, outcome)
+	assert.Equal(t, len(targets), stepCount(t, db, opID),
+		"every target's step is dispatched, not just the first of a shared phase and step")
+
+	var status string
+	require.NoError(t, db.QueryRow("SELECT status FROM om_operations WHERE id = $1", opID).Scan(&status))
+	assert.Equal(t, string(models.OmOperationSucceeded), status)
 }
 
 func TestDriveRunningFencedByStaleEpoch(t *testing.T) {
