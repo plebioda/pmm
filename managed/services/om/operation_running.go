@@ -75,6 +75,7 @@ const (
 	RunStepFailed         RunOutcome = "step_failed"
 	RunFenced             RunOutcome = "fenced"
 	RunOperationSucceeded RunOutcome = "operation_succeeded"
+	RunOperationCancelled RunOutcome = "operation_cancelled"
 )
 
 // driveRunning advances a running operation by one tick: it dispatches the next not-yet-succeeded
@@ -213,6 +214,32 @@ func finalizeSucceeded(ctx context.Context, db *reform.DB, op *models.OmOperatio
 		}
 		return finalizeTerminal(tx.Querier, op.ID)
 	})
+}
+
+// driveCancelling finalises a cancelling operation: with no compensation catalogue yet it moves
+// straight to cancelled through the shared terminal cleanup and runs onTerminal.
+func driveCancelling(ctx context.Context, db *reform.DB, op *models.OmOperation, kind OperationKind) (RunOutcome, error) {
+	err := db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
+		moved, err := advanceStatus(tx.Querier, op.ID, models.OmOperationCancelling, models.OmOperationCancelled, op.Version)
+		if err != nil {
+			return err
+		}
+		if !moved {
+			return nil
+		}
+		err = finalizeTerminal(tx.Querier, op.ID)
+		if err != nil {
+			return err
+		}
+		if kind.OnTerminal != nil {
+			return kind.OnTerminal(tx, op)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to finalize cancelling operation: %w", err)
+	}
+	return RunOperationCancelled, nil
 }
 
 // failRunningOperation moves a running operation to failed and raises operation_failed on its cluster,
