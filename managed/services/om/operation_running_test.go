@@ -128,6 +128,40 @@ func TestDriveRunningRejectsDuplicateStepKeys(t *testing.T) {
 	require.ErrorContains(t, err, "duplicate step")
 }
 
+func TestDriveRunningResumeOpensNextAttempt(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	opID, epoch := runningOp(t, db, clusterID)
+	ran := false
+	kind := runningKind(&ran)
+
+	outcome, err := driveRunning(t.Context(), db, opID, kind, &fakeExecutor{result: StepResultFailed}, epoch)
+	require.NoError(t, err)
+	assert.Equal(t, RunStepFailed, outcome)
+
+	op, _, err := getOperation(db.Querier, opID)
+	require.NoError(t, err)
+	resumed, err := resumeOperation(t.Context(), db, op, op.Version, op.KindVersion)
+	require.NoError(t, err)
+	require.True(t, resumed)
+
+	outcome, err = driveRunning(t.Context(), db, opID, kind, &fakeExecutor{result: StepResultOk}, epoch)
+	require.NoError(t, err)
+	assert.Equal(t, RunStepSucceeded, outcome)
+
+	var attempts []int
+	rows, err := db.Query("SELECT attempt FROM om_operation_steps WHERE operation_id = $1 ORDER BY attempt", opID)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var a int
+		require.NoError(t, rows.Scan(&a))
+		attempts = append(attempts, a)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []int{1, 2}, attempts, "resume opens a second attempt instead of colliding")
+}
+
 func TestDriveRunningStepFailureFailsOperation(t *testing.T) {
 	db := lockTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
