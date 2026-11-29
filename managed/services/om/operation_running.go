@@ -94,7 +94,7 @@ func driveRunning(ctx context.Context, db *reform.DB, operationID string, kind O
 		if done[plan.stepKey()] {
 			continue
 		}
-		return driveStep(ctx, db, op, plan, executor, cachedEpoch)
+		return driveStep(ctx, db, op, plan, steps, executor, cachedEpoch)
 	}
 	err = finalizeSucceeded(ctx, db, op, kind)
 	if err != nil {
@@ -129,13 +129,26 @@ func succeededSteps(steps []*models.OmOperationStep) map[StepKey]bool {
 	return done
 }
 
+// nextAttempt returns one past the highest attempt recorded for a plan's step key, so a resumed run
+// re-dispatches a failed step under a fresh idempotency key instead of colliding with the old one.
+func nextAttempt(steps []*models.OmOperationStep, key StepKey) int32 {
+	var highest int32
+	for _, s := range steps {
+		if recordedStepKey(s) == key && s.Attempt > highest {
+			highest = s.Attempt
+		}
+	}
+	return highest + 1
+}
+
 // driveStep dispatches one step under the fence, runs it through the executor outside the transaction
 // (a PL/pgSQL commit cannot self-commit before the executor call), and records the mapped result.
-func driveStep(ctx context.Context, db *reform.DB, op *models.OmOperation, plan StepPlan, executor StepExecutor, cachedEpoch int64) (RunOutcome, error) {
-	key := plan.idempotencyKey(op.ID, 1)
+func driveStep(ctx context.Context, db *reform.DB, op *models.OmOperation, plan StepPlan, steps []*models.OmOperationStep, executor StepExecutor, cachedEpoch int64) (RunOutcome, error) {
+	attempt := nextAttempt(steps, plan.stepKey())
+	key := plan.idempotencyKey(op.ID, attempt)
 	step := &models.OmOperationStep{
 		ID: uuid.New().String(), OperationID: op.ID, TargetKind: plan.TargetKind, TargetID: plan.TargetID,
-		Phase: plan.Phase, Step: plan.Step, Attempt: 1, IdempotencyKey: key, Status: models.OmStepDispatching,
+		Phase: plan.Phase, Step: plan.Step, Attempt: attempt, IdempotencyKey: key, Status: models.OmStepDispatching,
 	}
 	dispatched := false
 	err := db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
