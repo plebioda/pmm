@@ -176,8 +176,26 @@ func driveStep(ctx context.Context, db *reform.DB, op *models.OmOperation, plan 
 	return failRunningOperation(ctx, db, op.ID, *op.ClusterID, string(result))
 }
 
-// finalizeSucceeded moves a running operation to succeeded, runs its onSucceeded hook, deletes the
-// administrator secret and releases the locks, all in one transaction.
+// finalizeTerminal applies the cleanup every terminal outcome shares: it releases the operation's
+// locks, deletes its administrator secret and stamps finished_at, in the caller's transaction.
+func finalizeTerminal(q *reform.Querier, operationID string) error {
+	err := releaseLocks(q, operationID)
+	if err != nil {
+		return err
+	}
+	err = deleteAdministratorSecret(q, operationID)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec("UPDATE om_operations SET finished_at = now() WHERE id = $1", operationID)
+	if err != nil {
+		return fmt.Errorf("failed to stamp finished_at: %w", err)
+	}
+	return nil
+}
+
+// finalizeSucceeded moves a running operation to succeeded, runs its onSucceeded hook and applies the
+// shared terminal cleanup, all in one transaction.
 func finalizeSucceeded(ctx context.Context, db *reform.DB, op *models.OmOperation, kind OperationKind) error {
 	return db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
 		moved, err := advanceStatus(tx.Querier, op.ID, models.OmOperationRunning, models.OmOperationSucceeded, op.Version)
@@ -193,16 +211,7 @@ func finalizeSucceeded(ctx context.Context, db *reform.DB, op *models.OmOperatio
 				return err
 			}
 		}
-		err = deleteAdministratorSecret(tx.Querier, op.ID)
-		if err != nil {
-			return err
-		}
-		err = releaseLocks(tx.Querier, op.ID)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec("UPDATE om_operations SET finished_at = now() WHERE id = $1", op.ID)
-		return err
+		return finalizeTerminal(tx.Querier, op.ID)
 	})
 }
 
