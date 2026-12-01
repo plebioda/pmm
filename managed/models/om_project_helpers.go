@@ -78,6 +78,26 @@ func CountLiveClustersInProject(q *reform.Querier, projectID string) (int, error
 	return n, nil
 }
 
+// CountLiveClustersByProject returns the live (not-removed) cluster count per project id.
+func CountLiveClustersByProject(q *reform.Querier) (map[string]int, error) {
+	rows, err := q.Query("SELECT project_id, count(*) FROM om_clusters WHERE removed_at IS NULL GROUP BY project_id")
+	if err != nil {
+		return nil, fmt.Errorf("failed to count clusters by project: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+	out := map[string]int{}
+	for rows.Next() {
+		var projectID string
+		var n int
+		err = rows.Scan(&projectID, &n)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan cluster count: %w", err)
+		}
+		out[projectID] = n
+	}
+	return out, rows.Err()
+}
+
 // CreateOmProject inserts a new project with the given name.
 func CreateOmProject(q *reform.Querier, name string, createdBy *string) (*OmProject, error) {
 	if strings.TrimSpace(name) == "" {

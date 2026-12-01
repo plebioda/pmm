@@ -30,8 +30,12 @@ import (
 // settingsPrincipal is the recorded actor for a settings change until caller identity is wired in.
 const settingsPrincipal = "operator"
 
-// settingTarget maps an optional request cluster id to a settings scope target.
-func settingTarget(clusterID *string) models.OmSettingTarget {
+// settingTarget maps an optional request project or cluster id to a settings scope target; a set
+// project id wins, else a cluster id, else the global scope.
+func settingTarget(projectID, clusterID *string) models.OmSettingTarget {
+	if projectID != nil {
+		return models.ProjectSettingTarget(*projectID)
+	}
 	if clusterID != nil {
 		return models.ClusterSettingTarget(*clusterID)
 	}
@@ -40,7 +44,7 @@ func settingTarget(clusterID *string) models.OmSettingTarget {
 
 // GetSettings resolves the Operations policy settings for a scope.
 func (s *Service) GetSettings(_ context.Context, req *omv1.GetSettingsRequest) (*omv1.GetSettingsResponse, error) {
-	settings, err := models.GetOmSettings(s.db.Querier, s.settingsRegistry, settingTarget(req.ClusterId))
+	settings, err := models.GetOmSettings(s.db.Querier, s.settingsRegistry, settingTarget(req.ProjectId, req.ClusterId))
 	if err != nil {
 		return nil, settingsError(err, codes.Internal)
 	}
@@ -54,11 +58,11 @@ func (s *Service) UpdateSettings(ctx context.Context, req *omv1.UpdateSettingsRe
 	if err != nil {
 		return nil, settingsError(err, codes.InvalidArgument)
 	}
-	err = models.UpdateOmSettings(ctx, s.db, s.settingsRegistry, settingTarget(req.ClusterId), nil, settingsPrincipal, values)
+	err = models.UpdateOmSettings(ctx, s.db, s.settingsRegistry, settingTarget(req.ProjectId, req.ClusterId), nil, settingsPrincipal, values)
 	if err != nil {
 		return nil, settingsError(err, codes.InvalidArgument)
 	}
-	current, err := models.GetOmSettings(s.db.Querier, s.settingsRegistry, settingTarget(req.ClusterId))
+	current, err := models.GetOmSettings(s.db.Querier, s.settingsRegistry, settingTarget(req.ProjectId, req.ClusterId))
 	if err != nil {
 		return nil, settingsError(err, codes.Internal)
 	}
@@ -67,7 +71,7 @@ func (s *Service) UpdateSettings(ctx context.Context, req *omv1.UpdateSettingsRe
 
 // DeleteSettingOverride removes a scope's override for one setting.
 func (s *Service) DeleteSettingOverride(ctx context.Context, req *omv1.DeleteSettingOverrideRequest) (*omv1.DeleteSettingOverrideResponse, error) {
-	removed, err := models.DeleteOmSettingOverride(ctx, s.db, s.settingsRegistry, settingTarget(req.ClusterId), settingsPrincipal, nil, req.GetKey())
+	removed, err := models.DeleteOmSettingOverride(ctx, s.db, s.settingsRegistry, settingTarget(req.ProjectId, req.ClusterId), settingsPrincipal, nil, req.GetKey())
 	if err != nil {
 		return nil, settingsError(err, codes.InvalidArgument)
 	}
@@ -141,6 +145,8 @@ func sourceToProto(source models.OmSettingSource) omv1.OmSettingSource {
 		return omv1.OmSettingSource_OM_SETTING_SOURCE_GLOBAL
 	case models.OmSettingSourceDefault:
 		return omv1.OmSettingSource_OM_SETTING_SOURCE_DEFAULT
+	case models.OmSettingSourceProject:
+		return omv1.OmSettingSource_OM_SETTING_SOURCE_PROJECT
 	default:
 		return omv1.OmSettingSource_OM_SETTING_SOURCE_UNSPECIFIED
 	}

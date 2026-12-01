@@ -84,6 +84,9 @@ var rules = map[string]role{
 	"/om.v1.OmService/ResumeOperation":               admin,
 	"/om.v1.OmService/AbandonOperation":              admin,
 	"/om.v1.OmService/TriggerUninstall":              admin,
+	"/om.v1.OmService/CreateProject":                 admin,
+	"/om.v1.OmService/UpdateProject":                 admin,
+	"/om.v1.OmService/DeleteProject":                 admin,
 
 	// Advisor check authoring and testing; see methodRules.
 	"/advisors.v1.AdvisorService/CreateAdvisorCheck": admin,
