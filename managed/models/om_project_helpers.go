@@ -88,7 +88,19 @@ func RenameOmProject(q *reform.Querier, id, name string) (*OmProject, error) {
 	return project, nil
 }
 
-// DeleteOmProject tombstones a project by setting removed_at.
+// CountLiveClustersInProject counts the clusters in a project that are not tombstoned; a released
+// cluster keeps its project but must not count.
+func CountLiveClustersInProject(q *reform.Querier, projectID string) (int, error) {
+	var n int
+	err := q.QueryRow("SELECT count(*) FROM om_clusters WHERE project_id = $1 AND removed_at IS NULL", projectID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count clusters in project: %w", err)
+	}
+	return n, nil
+}
+
+// DeleteOmProject tombstones an empty project; it refuses the Default project and one that still
+// has a live cluster.
 func DeleteOmProject(q *reform.Querier, id string) error {
 	project, err := FindOmProject(q, id)
 	if err != nil {
@@ -96,6 +108,16 @@ func DeleteOmProject(q *reform.Querier, id string) error {
 	}
 	if project.RemovedAt != nil {
 		return nil
+	}
+	if project.IsDefault {
+		return errors.New("the Default project cannot be deleted")
+	}
+	count, err := CountLiveClustersInProject(q, id)
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return fmt.Errorf("project '%s' still has %d live cluster(s)", id, count)
 	}
 	now := Now()
 	project.RemovedAt = &now
