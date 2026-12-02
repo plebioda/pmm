@@ -53,6 +53,7 @@ const (
 	OmService_ConfirmUninstallLivePlan_FullMethodName      = "/om.v1.OmService/ConfirmUninstallLivePlan"
 	OmService_GetUninstallReport_FullMethodName            = "/om.v1.OmService/GetUninstallReport"
 	OmService_TriggerImport_FullMethodName                 = "/om.v1.OmService/TriggerImport"
+	OmService_TriggerRelease_FullMethodName                = "/om.v1.OmService/TriggerRelease"
 )
 
 // OmServiceClient is the client API for OmService service.
@@ -164,6 +165,8 @@ type OmServiceClient interface {
 	GetUninstallReport(ctx context.Context, in *GetUninstallReportRequest, opts ...grpc.CallOption) (*GetUninstallReportResponse, error)
 	// TriggerImport starts importing an already-running replica set as a managed cluster.
 	TriggerImport(ctx context.Context, in *TriggerImportRequest, opts ...grpc.CallOption) (*TriggerImportResponse, error)
+	// TriggerRelease starts releasing a managed cluster back to monitored, undoing what PMM created to manage it.
+	TriggerRelease(ctx context.Context, in *TriggerReleaseRequest, opts ...grpc.CallOption) (*TriggerReleaseResponse, error)
 }
 
 type omServiceClient struct {
@@ -504,6 +507,16 @@ func (c *omServiceClient) TriggerImport(ctx context.Context, in *TriggerImportRe
 	return out, nil
 }
 
+func (c *omServiceClient) TriggerRelease(ctx context.Context, in *TriggerReleaseRequest, opts ...grpc.CallOption) (*TriggerReleaseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TriggerReleaseResponse)
+	err := c.cc.Invoke(ctx, OmService_TriggerRelease_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // OmServiceServer is the server API for OmService service.
 // All implementations must embed UnimplementedOmServiceServer
 // for forward compatibility.
@@ -613,6 +626,8 @@ type OmServiceServer interface {
 	GetUninstallReport(context.Context, *GetUninstallReportRequest) (*GetUninstallReportResponse, error)
 	// TriggerImport starts importing an already-running replica set as a managed cluster.
 	TriggerImport(context.Context, *TriggerImportRequest) (*TriggerImportResponse, error)
+	// TriggerRelease starts releasing a managed cluster back to monitored, undoing what PMM created to manage it.
+	TriggerRelease(context.Context, *TriggerReleaseRequest) (*TriggerReleaseResponse, error)
 	mustEmbedUnimplementedOmServiceServer()
 }
 
@@ -753,6 +768,10 @@ func (UnimplementedOmServiceServer) GetUninstallReport(context.Context, *GetUnin
 
 func (UnimplementedOmServiceServer) TriggerImport(context.Context, *TriggerImportRequest) (*TriggerImportResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerImport not implemented")
+}
+
+func (UnimplementedOmServiceServer) TriggerRelease(context.Context, *TriggerReleaseRequest) (*TriggerReleaseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TriggerRelease not implemented")
 }
 func (UnimplementedOmServiceServer) mustEmbedUnimplementedOmServiceServer() {}
 func (UnimplementedOmServiceServer) testEmbeddedByValue()                   {}
@@ -1369,6 +1388,24 @@ func _OmService_TriggerImport_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OmService_TriggerRelease_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TriggerReleaseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OmServiceServer).TriggerRelease(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OmService_TriggerRelease_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OmServiceServer).TriggerRelease(ctx, req.(*TriggerReleaseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // OmService_ServiceDesc is the grpc.ServiceDesc for OmService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1507,6 +1544,10 @@ var OmService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TriggerImport",
 			Handler:    _OmService_TriggerImport_Handler,
+		},
+		{
+			MethodName: "TriggerRelease",
+			Handler:    _OmService_TriggerRelease_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
