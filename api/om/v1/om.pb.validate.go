@@ -7495,6 +7495,10 @@ func (m *TriggerImportResponse) validate(all bool) error {
 
 	// no validation rules for OperationId
 
+	if m.ShowCommand != nil {
+		// no validation rules for ShowCommand
+	}
+
 	if len(errors) > 0 {
 		return TriggerImportResponseMultiError(errors)
 	}
