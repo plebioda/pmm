@@ -6806,6 +6806,8 @@ func (m *TriggerHostBootstrapRequest) validate(all bool) error {
 
 	}
 
+	// no validation rules for ProjectId
+
 	if m.Environment != nil {
 		// no validation rules for Environment
 	}
