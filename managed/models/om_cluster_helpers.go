@@ -52,6 +52,7 @@ type ServiceCluster struct {
 	Origin    OmClusterOrigin
 	Kind      OmClusterKind
 	Status    OmClusterStatus
+	ProjectID string
 }
 
 // NodeIDsInRemovingClusters returns the node IDs whose managed cluster is being uninstalled, so the
@@ -106,7 +107,7 @@ func ServiceClustersByServiceID(q *reform.Querier) (map[string]ServiceCluster, e
 		if !ok {
 			continue
 		}
-		result[*member.ServiceID] = ServiceCluster{ClusterID: cluster.ID, Origin: cluster.Origin, Kind: cluster.Kind, Status: cluster.Status}
+		result[*member.ServiceID] = ServiceCluster{ClusterID: cluster.ID, Origin: cluster.Origin, Kind: cluster.Kind, Status: cluster.Status, ProjectID: cluster.ProjectID}
 	}
 	return result, nil
 }

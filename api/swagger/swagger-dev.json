@@ -36817,6 +36817,12 @@
                               "type": "string",
                               "x-nullable": true,
                               "x-order": 18
+                            },
+                            "om_project_id": {
+                              "description": "The owning cluster's project, as om_clusters.project_id. Unset when om_cluster_id is.",
+                              "type": "string",
+                              "x-nullable": true,
+                              "x-order": 19
                             }
                           }
                         },
@@ -37264,6 +37270,12 @@
                             "type": "string",
                             "x-nullable": true,
                             "x-order": 18
+                          },
+                          "om_project_id": {
+                            "description": "The owning cluster's project, as om_clusters.project_id. Unset when om_cluster_id is.",
+                            "type": "string",
+                            "x-nullable": true,
+                            "x-order": 19
                           }
                         }
                       },
@@ -38388,6 +38400,12 @@
                         "type": "string",
                         "x-nullable": true,
                         "x-order": 18
+                      },
+                      "om_project_id": {
+                        "description": "The owning cluster's project, as om_clusters.project_id. Unset when om_cluster_id is.",
+                        "type": "string",
+                        "x-nullable": true,
+                        "x-order": 19
                       }
                     }
                   },
@@ -38618,6 +38636,12 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 18
+                    },
+                    "om_project_id": {
+                      "description": "The owning cluster's project, as om_clusters.project_id. Unset when om_cluster_id is.",
+                      "type": "string",
+                      "x-nullable": true,
+                      "x-order": 19
                     }
                   },
                   "x-order": 0

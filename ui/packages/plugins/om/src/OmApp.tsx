@@ -34,6 +34,7 @@ import { NodesPage } from './NodesPage';
 import { ProjectsPage } from './ProjectsPage';
 import { SettingsPage } from './SettingsPage';
 import { ScanFeedbackProvider } from './ScanFeedback';
+import { ProjectScopePicker, ProjectScopeProvider } from './projectScope';
 
 /**
  * Operations' router. The shell mounts this at ``operations/*``; the fleet is the index
@@ -59,26 +60,33 @@ export const OmApp = () => {
   const { canMutate } = useAuth();
   return (
     <ScanFeedbackProvider>
-      <Routes>
-        <Route index element={<FleetPage />} />
-        <Route path={OM_ROUTE_NODES} element={<NodesPage />} />
-        <Route
-          path={OM_ROUTE_INSTALL}
-          element={
-            canMutate ? (
-              <BootstrapPage />
-            ) : (
-              <ReadOnlyNotice action="install MongoDB" />
-            )
-          }
-        />
-        <Route path={OM_ROUTE_AUTOMATIONS} element={<AutomationsPage />} />
-        <Route path={OM_ROUTE_PROJECTS} element={<ProjectsPage />} />
-        <Route path={OM_ROUTE_SETTINGS} element={<SettingsPage />} />
-        {Object.entries(OM_LEGACY_REDIRECTS).map(([from, to]) => (
-          <Route key={from} path={from} element={<LegacyRedirect to={to} />} />
-        ))}
-      </Routes>
+      <ProjectScopeProvider>
+        <ProjectScopePicker />
+        <Routes>
+          <Route index element={<FleetPage />} />
+          <Route path={OM_ROUTE_NODES} element={<NodesPage />} />
+          <Route
+            path={OM_ROUTE_INSTALL}
+            element={
+              canMutate ? (
+                <BootstrapPage />
+              ) : (
+                <ReadOnlyNotice action="install MongoDB" />
+              )
+            }
+          />
+          <Route path={OM_ROUTE_AUTOMATIONS} element={<AutomationsPage />} />
+          <Route path={OM_ROUTE_PROJECTS} element={<ProjectsPage />} />
+          <Route path={OM_ROUTE_SETTINGS} element={<SettingsPage />} />
+          {Object.entries(OM_LEGACY_REDIRECTS).map(([from, to]) => (
+            <Route
+              key={from}
+              path={from}
+              element={<LegacyRedirect to={to} />}
+            />
+          ))}
+        </Routes>
+      </ProjectScopeProvider>
     </ScanFeedbackProvider>
   );
 };

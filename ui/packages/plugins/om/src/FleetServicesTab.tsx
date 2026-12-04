@@ -50,6 +50,7 @@ import { Unavailable } from './components/Unavailable';
 import { useOmTopology } from './topologyHooks';
 import { serviceStatusRank, toServiceRows } from './topology';
 import { useOmInventoryServices } from './inventoryHooks';
+import { servicesInScope, useProjectScope } from './projectScope';
 import {
   ageSeconds,
   describeServiceScanFailure,
@@ -613,18 +614,22 @@ export const FleetServicesTab = () => {
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const columns = useColumns(estate);
+  const { scope } = useProjectScope();
   const joined = useMemo(
     () => joinServiceInventory(toServiceRows(data), inventory),
     [data, inventory]
   );
+  // The project scope narrows the table, the drawer lookup and the failing count alike,
+  // so a scoped view is self-consistent rather than a filtered table beside fleet-wide counts.
+  const scoped = useMemo(() => servicesInScope(joined, scope), [joined, scope]);
   // Looked up by id so the drawer follows the poll, and closes when the service
   // leaves the snapshot.
   const selected = useMemo(
     () =>
       selectedId === null
         ? null
-        : (joined.find((row) => row.service_id === selectedId) ?? null),
-    [joined, selectedId]
+        : (scoped.find((row) => row.service_id === selectedId) ?? null),
+    [scoped, selectedId]
   );
   useEffect(() => {
     if (selected === null) {
@@ -636,16 +641,16 @@ export const FleetServicesTab = () => {
   const failingCount = useMemo(
     () =>
       estate === 'ready'
-        ? joined.filter((row) => row.inventory && isFailing(row.inventory))
+        ? scoped.filter((row) => row.inventory && isFailing(row.inventory))
             .length
         : null,
-    [joined, estate]
+    [scoped, estate]
   );
 
   const table = useMaterialReactTable({
     ...tableProps,
     columns,
-    data: joined,
+    data: scoped,
     enableGrouping: true,
     // Grouping is the toolbar select's job: no drag handle on any header, and no
     // "grouped by" banner offering a second way to change it. The grouped column

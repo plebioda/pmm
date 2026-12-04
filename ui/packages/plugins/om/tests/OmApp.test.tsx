@@ -25,6 +25,9 @@ import { asReadOnlyReader } from './auth';
 vi.mock('../src/inventoryHooks', () => ({
   useOmInventoryRuns: () => ({ data: [] }),
 }));
+vi.mock('../src/projectHooks', () => ({
+  useOmProjects: () => ({ data: [] }),
+}));
 vi.mock('../src/BootstrapPage', () => ({
   BootstrapPage: () => <div data-testid="bootstrap-page" />,
 }));

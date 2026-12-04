@@ -491,6 +491,8 @@ export interface OmInventoryService {
    * the backend would refuse.
    */
   cluster_status?: OmManagedClusterStatus | null;
+  /** The owning cluster's project, as om_clusters.project_id. Unset when om_cluster_id is. */
+  om_project_id?: string | null;
 }
 
 /** How a managed cluster came to be: PMM installed it, or PMM adopted an existing one. */

@@ -1159,6 +1159,9 @@ type GetInventoryHostOKBodyHostServicesItems0 struct {
 	// on a monitored one, so it never offers what the backend would refuse.
 	ClusterStatus *string `json:"cluster_status,omitempty"`
 
+	// The owning cluster's project, as om_clusters.project_id. Unset when om_cluster_id is.
+	OMProjectID *string `json:"om_project_id,omitempty"`
+
 	// freshness
 	Freshness *GetInventoryHostOKBodyHostServicesItems0Freshness `json:"freshness,omitempty"`
 }

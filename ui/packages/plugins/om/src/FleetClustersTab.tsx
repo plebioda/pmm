@@ -70,6 +70,7 @@ import {
 } from './components/GroupBySelect';
 import { useOmTopology } from './topologyHooks';
 import { useOmInventoryServices } from './inventoryHooks';
+import { clustersInScope, useProjectScope } from './projectScope';
 import { pluralize } from './format';
 import {
   clusterHealthRank,
@@ -950,12 +951,28 @@ const Counts = ({
  */
 export const FleetClustersTab = () => {
   const { data, isPending, isError, error } = useOmTopology();
-  // Read only to say when it fails. This tab shows no scan results, but the Services
-  // tab beside it does, and the reader should learn they are missing here rather
-  // than from a column of blanks one click away. Same query, so it is shared.
-  const { isError: inventoryFailed, error: inventoryError } =
-    useOmInventoryServices();
-  const rows = useMemo(() => toClusterRows(data), [data]);
+  // Read for the scope filter below and to say when it fails. This tab shows no scan
+  // results, but the Services tab beside it does, and the reader should learn they are
+  // missing here rather than from a column of blanks one click away. Same query, so it is shared.
+  const {
+    data: inventory,
+    isError: inventoryFailed,
+    error: inventoryError,
+  } = useOmInventoryServices();
+  const { scope } = useProjectScope();
+  const projectByServiceId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const service of inventory ?? []) {
+      if (service.om_project_id) {
+        map.set(service.service_id, service.om_project_id);
+      }
+    }
+    return map;
+  }, [inventory]);
+  const rows = useMemo(
+    () => clustersInScope(toClusterRows(data), projectByServiceId, scope),
+    [data, projectByServiceId, scope]
+  );
 
   if (isPending) {
     return <LinearProgress />;
