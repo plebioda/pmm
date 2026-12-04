@@ -27,6 +27,9 @@ const (
 	metricVersionInfo = "mongodb_version_info"
 	// One series for the asked node's own member_state, unlike the per-peer mongodb_rs_members_state.
 	metricMembersSelf = "mongodb_members_self"
+	// The per-peer member state a monitored member reports for every member of its set, including
+	// members PMM does not monitor itself: the lever for showing an unmonitored arbiter.
+	metricPeerMembers = "mongodb_rs_members_state"
 	// A down service produces no series rather than a 0, so absence reads as DOWN.
 	metricUp = "mongodb_up"
 	// Emitted only by a mongos, so its presence identifies a router.

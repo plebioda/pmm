@@ -242,13 +242,16 @@ function useColumns(
         sortingFn: (a, b, columnId) =>
           serviceStatusRank(a.getValue<OmServiceStatus>(columnId)) -
           serviceStatusRank(b.getValue<OmServiceStatus>(columnId)),
-        Cell: ({ row: { original } }) => (
-          <StatusBadge
-            status={original.status}
-            lastUpAt={original.last_up_at}
-            notRunningAt={notRunningScanAt(original.inventory)}
-          />
-        ),
+        Cell: ({ row: { original } }) =>
+          original.unmonitored ? (
+            <Chip size="small" variant="outlined" label="Not monitored" />
+          ) : (
+            <StatusBadge
+              status={original.status}
+              lastUpAt={original.last_up_at}
+              notRunningAt={notRunningScanAt(original.inventory)}
+            />
+          ),
       },
       {
         accessorKey: 'process_role',

@@ -222,6 +222,11 @@ function rollUpCluster(
   let lastSeen: { at: string; time: number } | null = null;
 
   for (const service of cluster.services) {
+    // An unmonitored member is a reported peer, not a service PMM watches: it is shown
+    // as a row but counts toward none of the cluster's roll-ups.
+    if (service.unmonitored) {
+      continue;
+    }
     byProcessRole[service.process_role] =
       (byProcessRole[service.process_role] ?? 0) + 1;
     if (service.state) {
@@ -266,7 +271,9 @@ function rollUpCluster(
   }
   const sets = versionSets(cluster.services);
 
-  const total = cluster.services.length;
+  const total = cluster.services.filter(
+    (service) => !service.unmonitored
+  ).length;
   const up = cluster.services.filter(
     (service) => service.status === 'SERVICE_STATUS_UP'
   ).length;

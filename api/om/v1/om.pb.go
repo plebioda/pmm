@@ -704,7 +704,10 @@ type TopologyService struct {
 	// DOWN, so a reader can say how long it has been down - from metrics rather than the
 	// scan, because a scan can succeed while mongod is down. Unset while UP, and on a DOWN
 	// service that was not up at any point in those 24 hours.
-	LastUpAt      *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=last_up_at,json=lastUpAt,proto3,oneof" json:"last_up_at,omitempty"`
+	LastUpAt *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=last_up_at,json=lastUpAt,proto3,oneof" json:"last_up_at,omitempty"`
+	// True for a replica-set member a monitored peer reports but PMM does not monitor itself: it
+	// has no service, so only its endpoint, replica set and state are known, every other field unset.
+	Unmonitored   bool `protobuf:"varint,22,opt,name=unmonitored,proto3" json:"unmonitored,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -884,6 +887,13 @@ func (x *TopologyService) GetLastUpAt() *timestamppb.Timestamp {
 		return x.LastUpAt
 	}
 	return nil
+}
+
+func (x *TopologyService) GetUnmonitored() bool {
+	if x != nil {
+		return x.Unmonitored
+	}
+	return false
 }
 
 // Cluster represents one grouped service inventory: every service PMM's inventory
@@ -8477,7 +8487,7 @@ var File_om_v1_om_proto protoreflect.FileDescriptor
 
 const file_om_v1_om_proto_rawDesc = "" +
 	"\n" +
-	"\x0eom/v1/om.proto\x12\x05om.v1\x1a\x1aextensions/v1/redact.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a.protoc-gen-openapiv2/options/annotations.proto\x1a\x17validate/validate.proto\"\x89\t\n" +
+	"\x0eom/v1/om.proto\x12\x05om.v1\x1a\x1aextensions/v1/redact.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a.protoc-gen-openapiv2/options/annotations.proto\x1a\x17validate/validate.proto\"\xab\t\n" +
 	"\x0fTopologyService\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x17\n" +
 	"\x04host\x18\x02 \x01(\tH\x00R\x04host\x88\x01\x01\x12\x1f\n" +
@@ -8505,7 +8515,8 @@ const file_om_v1_om_proto_rawDesc = "" +
 	"\vobserved_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampH\x0eR\n" +
 	"observedAt\x88\x01\x01\x12=\n" +
 	"\n" +
-	"last_up_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampH\x0fR\blastUpAt\x88\x01\x01B\a\n" +
+	"last_up_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampH\x0fR\blastUpAt\x88\x01\x01\x12 \n" +
+	"\vunmonitored\x18\x16 \x01(\bR\vunmonitoredB\a\n" +
 	"\x05_hostB\v\n" +
 	"\t_endpointB\r\n" +
 	"\v_service_idB\x0f\n" +

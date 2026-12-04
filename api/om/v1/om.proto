@@ -156,6 +156,9 @@ message TopologyService {
   // scan, because a scan can succeed while mongod is down. Unset while UP, and on a DOWN
   // service that was not up at any point in those 24 hours.
   optional google.protobuf.Timestamp last_up_at = 21;
+  // True for a replica-set member a monitored peer reports but PMM does not monitor itself: it
+  // has no service, so only its endpoint, replica set and state are known, every other field unset.
+  bool unmonitored = 22;
 }
 
 // ClusterType is the shape buildDocument inferred for one grouped service inventory.

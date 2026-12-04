@@ -19,6 +19,7 @@ import { useMemo, useState } from 'react';
 import {
   Box,
   Button,
+  Chip,
   LinearProgress,
   Link,
   Stack,
@@ -483,16 +484,24 @@ const ClusterServices = ({ cluster }: { cluster: OmClusterRow }) => {
           {downFirst(cluster.services).map((service) => (
             <TableRow key={service.service_name}>
               <TableCell>
-                <ServiceLink serviceName={service.service_name} />
+                {service.unmonitored ? (
+                  service.service_name
+                ) : (
+                  <ServiceLink serviceName={service.service_name} />
+                )}
               </TableCell>
               <TableCell>
                 {service.host ?? <Unavailable reason="service_not_observed" />}
               </TableCell>
               <TableCell>
-                <StatusBadge
-                  status={service.status}
-                  lastUpAt={service.last_up_at}
-                />
+                {service.unmonitored ? (
+                  <Chip size="small" variant="outlined" label="Not monitored" />
+                ) : (
+                  <StatusBadge
+                    status={service.status}
+                    lastUpAt={service.last_up_at}
+                  />
+                )}
               </TableCell>
               <TableCell>
                 <MemberState service={service} />

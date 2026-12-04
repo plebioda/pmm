@@ -67,6 +67,8 @@ func (m *TopologyService) validate(all bool) error {
 
 	// no validation rules for ProcessRole
 
+	// no validation rules for Unmonitored
+
 	if m.Host != nil {
 		// no validation rules for Host
 	}
