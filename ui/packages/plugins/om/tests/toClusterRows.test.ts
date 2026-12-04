@@ -132,6 +132,41 @@ describe('toClusterRows', () => {
     });
   });
 
+  it('keeps an unmonitored member as a row but out of every roll-up', () => {
+    const rows = toClusterRows(
+      topology([
+        {
+          env_name: 'sandbox',
+          clusters: [
+            cluster({
+              name: 'rs0',
+              services: [
+                service({ service_name: 'a', state: 'PRIMARY' }),
+                service({ service_name: 'b', state: 'SECONDARY' }),
+                service({
+                  service_name: 'arb',
+                  state: 'ARBITER',
+                  status: 'SERVICE_STATUS_UNSPECIFIED',
+                  process_role: 'PROCESS_ROLE_ARBITER',
+                  unmonitored: true,
+                }),
+              ],
+            }),
+          ],
+        },
+      ])
+    );
+
+    expect(rows[0]).toMatchObject({
+      total_services: 2,
+      up_services: 2,
+      down_services: 0,
+      by_process_role: { PROCESS_ROLE_MONGOD: 2 },
+      by_state: { PRIMARY: 1, SECONDARY: 1 },
+    });
+    expect(rows[0].services).toHaveLength(3);
+  });
+
   it('flattens every environment into one list of clusters', () => {
     const rows = toClusterRows(
       topology([

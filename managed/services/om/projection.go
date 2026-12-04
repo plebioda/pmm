@@ -36,10 +36,14 @@ type document struct {
 	staleServices int
 }
 
-func buildDocument(services []*models.Service, merged map[string]map[string]MergedField, now time.Time, maxAge time.Duration, managedServices map[string]bool) document {
+func buildDocument(services []*models.Service, merged map[string]map[string]MergedField, now time.Time, maxAge time.Duration, managedServices map[string]bool, peerMembers map[string]map[string]string) document {
 	out := document{}
 	grouped := make(map[string]map[string][]*omv1.TopologyService)
 	managed := make(map[string]map[string]bool)
+	// Per bucket: the replica sets its monitored members belong to, and the endpoints already
+	// covered, so an unmonitored peer is added to the right cluster and never duplicates a member.
+	bucketReplSets := make(map[string]map[string]bool)
+	bucketEndpoints := make(map[string]map[string]bool)
 
 	for _, service := range services {
 		fields := fieldSet{fields: merged[service.ServiceID], now: now, maxAge: maxAge}
@@ -66,7 +70,23 @@ func buildDocument(services []*models.Service, merged map[string]map[string]Merg
 			}
 			managed[env][cluster] = true
 		}
+
+		bucket := env + "\x00" + cluster
+		if rs := fields.str(fieldReplicationSet); rs != "" {
+			if bucketReplSets[bucket] == nil {
+				bucketReplSets[bucket] = map[string]bool{}
+			}
+			bucketReplSets[bucket][rs] = true
+		}
+		if endpoint := fields.str(fieldEndpoint); endpoint != "" {
+			if bucketEndpoints[bucket] == nil {
+				bucketEndpoints[bucket] = map[string]bool{}
+			}
+			bucketEndpoints[bucket][endpoint] = true
+		}
 	}
+
+	addUnmonitoredMembers(grouped, bucketReplSets, bucketEndpoints, peerMembers)
 
 	out.environments = make([]*omv1.Environment, 0, len(grouped))
 	for _, env := range sortedKeys(grouped) {
@@ -232,6 +252,11 @@ func buildSummary(environments []*omv1.Environment) *omv1.Summary {
 		summary.Clusters += int32(len(env.Clusters)) //nolint:gosec
 		for _, cluster := range env.Clusters {
 			for _, service := range cluster.Services {
+				// An unmonitored member is a reported peer, not a service PMM watches, so it
+				// counts toward neither the service total nor up/down.
+				if service.Unmonitored {
+					continue
+				}
 				summary.TotalServices++
 				if service.Status == omv1.ServiceStatus_SERVICE_STATUS_UP {
 					summary.UpServices++

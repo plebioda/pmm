@@ -215,9 +215,12 @@ function useColumns(
         accessorKey: 'service_name',
         size: 200,
         header: 'Service',
-        Cell: ({ row: { original } }) => (
-          <ServiceLink serviceName={original.service_name} />
-        ),
+        Cell: ({ row: { original } }) =>
+          original.unmonitored ? (
+            original.service_name
+          ) : (
+            <ServiceLink serviceName={original.service_name} />
+          ),
       },
       {
         accessorKey: 'host',
@@ -242,13 +245,16 @@ function useColumns(
         sortingFn: (a, b, columnId) =>
           serviceStatusRank(a.getValue<OmServiceStatus>(columnId)) -
           serviceStatusRank(b.getValue<OmServiceStatus>(columnId)),
-        Cell: ({ row: { original } }) => (
-          <StatusBadge
-            status={original.status}
-            lastUpAt={original.last_up_at}
-            notRunningAt={notRunningScanAt(original.inventory)}
-          />
-        ),
+        Cell: ({ row: { original } }) =>
+          original.unmonitored ? (
+            <Chip size="small" variant="outlined" label="Not monitored" />
+          ) : (
+            <StatusBadge
+              status={original.status}
+              lastUpAt={original.last_up_at}
+              notRunningAt={notRunningScanAt(original.inventory)}
+            />
+          ),
       },
       {
         accessorKey: 'process_role',

@@ -113,6 +113,12 @@ export interface OmService {
   process_role: OmProcessRole;
   replication_lag_seconds?: number | null;
   oplog_window_seconds?: number | null;
+  /**
+   * True for a replica-set member a monitored peer reports but PMM does not monitor
+   * itself: it has no service, so only endpoint, replication set and state are known,
+   * and the measured fields are all unset.
+   */
+  unmonitored?: boolean | null;
 
   /**
    * Probe-only, and null wherever PMM Extensions' `om_inventory` app has not run.

@@ -6658,6 +6658,11 @@
                                     "format": "date-time",
                                     "x-nullable": true,
                                     "x-order": 20
+                                  },
+                                  "unmonitored": {
+                                    "description": "True for a replica-set member a monitored peer reports but PMM does not monitor itself: it\nhas no service, so only its endpoint, replica set and state are known, every other field unset.",
+                                    "type": "boolean",
+                                    "x-order": 21
                                   }
                                 }
                               },

@@ -78,7 +78,7 @@ func TestBuildDocument(t *testing.T) {
 
 		// Dropping it would shrink the estate every time something broke.
 		services := []*models.Service{mongoService("s1", "mongo-1", "c1", "rs0", "prod")}
-		doc := buildDocument(services, map[string]map[string]MergedField{}, projectionNow, projectionMaxAge, nil)
+		doc := buildDocument(services, map[string]map[string]MergedField{}, projectionNow, projectionMaxAge, nil, nil)
 
 		svc := onlyService(t, doc)
 		assert.Equal(t, "mongo-1", svc.ServiceName)
@@ -96,10 +96,10 @@ func TestBuildDocument(t *testing.T) {
 		services := []*models.Service{mongoService("s1", "mongo-1", "c1", "rs0", "prod")}
 		fields := map[string]map[string]MergedField{"s1": liveFacts("PRIMARY", nil)}
 
-		doc := buildDocument(services, fields, projectionNow, projectionMaxAge, map[string]bool{"s1": true})
+		doc := buildDocument(services, fields, projectionNow, projectionMaxAge, map[string]bool{"s1": true}, nil)
 		assert.True(t, doc.environments[0].Clusters[0].Managed)
 
-		doc = buildDocument(services, fields, projectionNow, projectionMaxAge, nil)
+		doc = buildDocument(services, fields, projectionNow, projectionMaxAge, nil, nil)
 		assert.False(t, doc.environments[0].Clusters[0].Managed, "a monitored-only cluster is not managed")
 	})
 
@@ -116,7 +116,7 @@ func TestBuildDocument(t *testing.T) {
 		}
 
 		services := []*models.Service{mongoService("s1", "mongo-1", "c1", "rs0", "prod")}
-		doc := buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil)
+		doc := buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil, nil)
 
 		svc := onlyService(t, doc)
 		assert.Equal(t, omv1.ServiceStatus_SERVICE_STATUS_DOWN, svc.Status)
@@ -133,7 +133,7 @@ func TestBuildDocument(t *testing.T) {
 		delete(fields, fieldExporterUp)
 
 		services := []*models.Service{mongoService("s1", "mongo-1", "c1", "rs0", "prod")}
-		doc := buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil)
+		doc := buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil, nil)
 
 		svc := onlyService(t, doc)
 		assert.Equal(t, omv1.ServiceStatus_SERVICE_STATUS_DOWN, svc.Status)
@@ -152,15 +152,15 @@ func TestBuildDocument(t *testing.T) {
 		}
 		services := []*models.Service{mongoService("s1", "mongo-1", "c1", "rs0", "prod")}
 
-		doc := buildDocument(services, map[string]map[string]MergedField{"s1": withOplog(1000, 400)}, projectionNow, projectionMaxAge, nil)
+		doc := buildDocument(services, map[string]map[string]MergedField{"s1": withOplog(1000, 400)}, projectionNow, projectionMaxAge, nil, nil)
 		assert.InDelta(t, 600.0, onlyService(t, doc).GetOplogWindowSeconds(), 0.001)
 
 		// head < tail is mismatched scrapes or clock skew: unknown, not a negative duration.
-		doc = buildDocument(services, map[string]map[string]MergedField{"s1": withOplog(400, 1000)}, projectionNow, projectionMaxAge, nil)
+		doc = buildDocument(services, map[string]map[string]MergedField{"s1": withOplog(400, 1000)}, projectionNow, projectionMaxAge, nil, nil)
 		assert.Nil(t, onlyService(t, doc).OplogWindowSeconds)
 
 		// A standalone emits neither.
-		doc = buildDocument(services, map[string]map[string]MergedField{"s1": liveFacts("PRIMARY", nil)}, projectionNow, projectionMaxAge, nil)
+		doc = buildDocument(services, map[string]map[string]MergedField{"s1": liveFacts("PRIMARY", nil)}, projectionNow, projectionMaxAge, nil, nil)
 		assert.Nil(t, onlyService(t, doc).OplogWindowSeconds)
 	})
 
@@ -189,7 +189,7 @@ func TestBuildDocument(t *testing.T) {
 		} {
 			doc := buildDocument(services,
 				map[string]map[string]MergedField{"s1": liveFacts("PRIMARY", tc.extra)},
-				projectionNow, projectionMaxAge, nil)
+				projectionNow, projectionMaxAge, nil, nil)
 			assert.Equal(t, tc.want, onlyService(t, doc).ProcessRole, tc.name)
 		}
 	})
@@ -215,7 +215,7 @@ func TestBuildDocument(t *testing.T) {
 				fieldNodeType:   {Value: nodeTypeArbiter, Source: sourceMetrics, ObservedAt: &tc.seenAt},
 			})
 
-			svc := onlyService(t, buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil))
+			svc := onlyService(t, buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil, nil))
 			assert.Equal(t, tc.wantState, svc.GetState(), tc.name)
 			assert.Equal(t, omv1.ProcessRole_PROCESS_ROLE_ARBITER, svc.ProcessRole, tc.name)
 		}
@@ -246,7 +246,7 @@ func TestBuildDocument(t *testing.T) {
 			"s1": inv("", "", ""),
 			"s2": inv("", "rs0", "prod"),
 			"s3": inv("cl1", "rs0", "prod"),
-		}, projectionNow, projectionMaxAge, nil)
+		}, projectionNow, projectionMaxAge, nil, nil)
 
 		// Environments sort by grouping key, so "UNSPECIFIED" comes before "prod", as in PMM Extensions.
 		require.Len(t, doc.environments, 2)
@@ -273,7 +273,7 @@ func TestBuildDocument(t *testing.T) {
 		for _, service := range services {
 			merged[service.ServiceID] = liveFacts("SECONDARY", nil)
 		}
-		doc := buildDocument(services, merged, projectionNow, projectionMaxAge, nil)
+		doc := buildDocument(services, merged, projectionNow, projectionMaxAge, nil, nil)
 
 		names := make([]string, 0, len(doc.environments[0].Clusters[0].Services))
 		for _, svc := range doc.environments[0].Clusters[0].Services {
@@ -297,7 +297,7 @@ func TestBuildDocument(t *testing.T) {
 			"s3": liveFacts("", map[string]MergedField{
 				fieldIsMongos: {Value: true, Source: sourceMetrics, ObservedAt: &observed},
 			}),
-		}, projectionNow, projectionMaxAge, nil)
+		}, projectionNow, projectionMaxAge, nil, nil)
 
 		assert.Equal(t, int32(3), doc.summary.TotalServices)
 		assert.Equal(t, int32(2), doc.summary.UpServices)
@@ -321,7 +321,7 @@ func TestBuildDocument(t *testing.T) {
 		doc := buildDocument(services, map[string]map[string]MergedField{
 			"s1": {fieldExporterUp: {Value: 1.0, Source: sourceMetrics, ObservedAt: &older}},
 			"s2": {fieldExporterUp: {Value: 1.0, Source: sourceMetrics, ObservedAt: &newest}},
-		}, projectionNow, projectionMaxAge, nil)
+		}, projectionNow, projectionMaxAge, nil, nil)
 
 		assert.Equal(t, newest, doc.observedAt)
 		assert.False(t, isStale(doc, projectionNow))
@@ -340,7 +340,7 @@ func TestLastUpAt(t *testing.T) {
 	}
 	services := []*models.Service{mongoService("s1", "mongo-1", "c1", "rs0", "prod")}
 	build := func(fields map[string]MergedField) *omv1.TopologyService {
-		return onlyService(t, buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil))
+		return onlyService(t, buildDocument(services, map[string]map[string]MergedField{"s1": fields}, projectionNow, projectionMaxAge, nil, nil))
 	}
 
 	t.Run("a member down for a known interval says when it was last up", func(t *testing.T) {
@@ -402,5 +402,60 @@ func TestInventoryEndpoint(t *testing.T) {
 
 		portless := mongoService("s2", "mongo-2", "", "", "")
 		assert.Empty(t, inventoryEndpoint(portless, &models.Node{NodeName: "db-host-1"}))
+	})
+}
+
+func TestUnmonitoredMembers(t *testing.T) {
+	t.Parallel()
+
+	observed := projectionNow.Add(-5 * time.Second)
+	member := func(endpoint string) map[string]MergedField {
+		return map[string]MergedField{
+			fieldExporterUp:     {Value: 1.0, Source: sourceMetrics, ObservedAt: &observed},
+			fieldState:          {Value: "PRIMARY", Source: sourceMetrics, ObservedAt: &observed},
+			fieldReplicationSet: {Value: "rs0", Source: sourceInventory},
+			fieldEndpoint:       {Value: endpoint, Source: sourceMetrics, ObservedAt: &observed},
+		}
+	}
+
+	t.Run("a reported peer PMM does not monitor is added as unmonitored", func(t *testing.T) {
+		t.Parallel()
+
+		services := []*models.Service{mongoService("s1", "node01", "", "rs0", "")}
+		merged := map[string]map[string]MergedField{"s1": member("node01:27017")}
+		peers := map[string]map[string]string{"rs0": {
+			"node01:27017": "PRIMARY",
+			"node02:27017": "ARBITER",
+		}}
+		doc := buildDocument(services, merged, projectionNow, projectionMaxAge, nil, peers)
+
+		require.Len(t, doc.environments, 1)
+		require.Len(t, doc.environments[0].Clusters, 1)
+		svcs := doc.environments[0].Clusters[0].Services
+		require.Len(t, svcs, 2)
+
+		assert.Equal(t, "node01", svcs[0].ServiceName)
+		assert.False(t, svcs[0].Unmonitored)
+
+		arb := svcs[1]
+		assert.Equal(t, "node02", arb.ServiceName)
+		assert.True(t, arb.Unmonitored)
+		assert.Equal(t, "node02:27017", arb.GetEndpoint())
+		assert.Equal(t, "rs0", arb.GetReplicationSet())
+		assert.Equal(t, "ARBITER", arb.GetState())
+		assert.Equal(t, omv1.ProcessRole_PROCESS_ROLE_ARBITER, arb.ProcessRole)
+		assert.Equal(t, omv1.ServiceStatus_SERVICE_STATUS_UNSPECIFIED, arb.Status)
+		assert.InDelta(t, unmeasured, arb.CpuUsagePercent, 0.001)
+	})
+
+	t.Run("a monitored endpoint is never duplicated", func(t *testing.T) {
+		t.Parallel()
+
+		services := []*models.Service{mongoService("s1", "node01", "", "rs0", "")}
+		merged := map[string]map[string]MergedField{"s1": member("node01:27017")}
+		peers := map[string]map[string]string{"rs0": {"node01:27017": "PRIMARY"}}
+		doc := buildDocument(services, merged, projectionNow, projectionMaxAge, nil, peers)
+
+		require.Len(t, doc.environments[0].Clusters[0].Services, 1)
 	})
 }

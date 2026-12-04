@@ -1118,6 +1118,10 @@ type GetTopologyOKBodyEnvironmentsItems0ClustersItems0ServicesItems0 struct {
 	// service that was not up at any point in those 24 hours.
 	// Format: date-time
 	LastUpAt *strfmt.DateTime `json:"last_up_at,omitempty"`
+
+	// True for a replica-set member a monitored peer reports but PMM does not monitor itself: it
+	// has no service, so only its endpoint, replica set and state are known, every other field unset.
+	Unmonitored bool `json:"unmonitored,omitempty"`
 }
 
 // Validate validates this get topology OK body environments items0 clusters items0 services items0

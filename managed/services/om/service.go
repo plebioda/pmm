@@ -520,7 +520,8 @@ func (s *Service) collect(ctx context.Context) (*omv1.GetTopologyResponse, *omv1
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read managed services: %w", err)
 	}
-	doc := applyHealth(buildDocument(services, merged, generatedAt, maxAge, managedServices))
+	peerMembers := collectPeerMembers(ctx, s.vmClient, services, startedAt)
+	doc := applyHealth(buildDocument(services, merged, generatedAt, maxAge, managedServices, peerMembers))
 
 	response := &omv1.GetTopologyResponse{
 		Snapshot: &omv1.Snapshot{
