@@ -3313,6 +3313,8 @@ func (m *InventoryHost) validate(all bool) error {
 
 	// no validation rules for Uninstalling
 
+	// no validation rules for AgentElevation
+
 	if m.Address != nil {
 		// no validation rules for Address
 	}
@@ -3327,6 +3329,10 @@ func (m *InventoryHost) validate(all bool) error {
 
 	if m.Kernel != nil {
 		// no validation rules for Kernel
+	}
+
+	if m.AgentUser != nil {
+		// no validation rules for AgentUser
 	}
 
 	if len(errors) > 0 {
