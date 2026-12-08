@@ -83,6 +83,10 @@ func TestResumeReturnsToRunningAndClearsAttention(t *testing.T) {
 	require.NoError(t, db.QueryRow("SELECT status FROM om_operations WHERE id = $1", op.ID).Scan(&status))
 	assert.Equal(t, string(models.OmOperationRunning), status)
 	assert.True(t, operationFailedResolved(t, db, clusterID))
+
+	var forceRescan bool
+	require.NoError(t, db.QueryRow("SELECT force_rescan FROM om_operations WHERE id = $1", op.ID).Scan(&forceRescan))
+	assert.False(t, forceRescan, "a resume that keeps its locks runs in place and forces no checking scan")
 }
 
 func TestResumePreflightFailureReturnsToChecking(t *testing.T) {
@@ -98,6 +102,10 @@ func TestResumePreflightFailureReturnsToChecking(t *testing.T) {
 	require.NoError(t, db.QueryRow("SELECT status FROM om_operations WHERE id = $1", op.ID).Scan(&status))
 	assert.Equal(t, string(models.OmOperationChecking), status,
 		"a failure that held no locks resumes to checking to re-acquire them through the gate")
+
+	var forceRescan bool
+	require.NoError(t, db.QueryRow("SELECT force_rescan FROM om_operations WHERE id = $1", op.ID).Scan(&forceRescan))
+	assert.True(t, forceRescan, "a resume back to checking forces a fresh scan before judging")
 }
 
 func TestResumeWithoutClusterReturnsToChecking(t *testing.T) {

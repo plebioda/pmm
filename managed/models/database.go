@@ -1973,6 +1973,12 @@ END $$`,
 		`ALTER TABLE om_cluster_members ADD COLUMN is_arbiter BOOLEAN NOT NULL DEFAULT false`,
 		`ALTER TABLE om_cluster_members ALTER COLUMN is_arbiter DROP DEFAULT`,
 	},
+	{
+		// Operations for MongoDB (PMM-16079): a one-shot flag an explicit resume sets so the next
+		// checking tick re-scans the members before judging, bypassing the readiness facts' max age.
+		`ALTER TABLE om_operations ADD COLUMN force_rescan BOOLEAN NOT NULL DEFAULT false`,
+		`ALTER TABLE om_operations ALTER COLUMN force_rescan DROP DEFAULT`,
+	},
 }
 
 // ^^^ Avoid default values in schema definition. ^^^

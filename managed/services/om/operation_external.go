@@ -43,8 +43,8 @@ func AcquireExternalHold(q *reform.Querier, jobID, kind, clusterID string, resou
 	}
 	_, err = q.Exec(
 		"INSERT INTO om_operations "+
-			"(id, kind, kind_version, cluster_id, status, version, params_revision, trigger, principal, params, error_fields, deadline_at, created_at) "+
-			"VALUES ($1, $2, 1, $3, 'external', 1, 1, 'policy', $4, '{}', '{}', $5, now()) ON CONFLICT (id) DO NOTHING",
+			"(id, kind, kind_version, cluster_id, status, version, params_revision, trigger, principal, params, error_fields, force_rescan, deadline_at, created_at) "+
+			"VALUES ($1, $2, 1, $3, 'external', 1, 1, 'policy', $4, '{}', '{}', false, $5, now()) ON CONFLICT (id) DO NOTHING",
 		operationID, kind, clusterID, principal, deadline)
 	if err != nil {
 		return "", fmt.Errorf("failed to record external hold: %w", err)

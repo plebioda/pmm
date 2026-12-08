@@ -49,6 +49,13 @@ func driveChecking(
 			return resealPlan(ctx, db, op, outcome.Params)
 		}
 	}
+	if op.ForceRescan {
+		err := clearForceRescan(ctx, db, op.ID)
+		if err != nil {
+			return "", err
+		}
+		return requestRescan(op, scanRequester)
+	}
 	digest, err := computeReportDigest(checkSet, facts)
 	if err != nil {
 		return "", err
@@ -130,6 +137,19 @@ func clusterScope(op *models.OmOperation) string {
 		return ""
 	}
 	return *op.ClusterID
+}
+
+// clearForceRescan consumes the one-shot flag an explicit resume sets, so only the first checking tick
+// after a resume forces a scan and later ticks judge the refreshed facts under their normal max age.
+func clearForceRescan(ctx context.Context, db *reform.DB, operationID string) error {
+	err := db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
+		_, execErr := tx.Exec("UPDATE om_operations SET force_rescan = false WHERE id = $1", operationID)
+		return execErr
+	})
+	if err != nil {
+		return fmt.Errorf("failed to clear force rescan: %w", err)
+	}
+	return nil
 }
 
 // requestRescan issues a scan request for a stale or over-age report and leaves the operation

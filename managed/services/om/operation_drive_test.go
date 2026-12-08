@@ -195,3 +195,22 @@ func TestDriveCheckingRequestsRescanWhenOverAge(t *testing.T) {
 	assert.Equal(t, CheckRescanRequested, outcome)
 	assert.Len(t, fake.requests, 1)
 }
+
+func TestDriveCheckingForcesRescanAfterResume(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	op := checkingOp(t, db.Querier, clusterID)
+	_, err := db.Exec("UPDATE om_operations SET force_rescan = true WHERE id = $1", op.ID)
+	require.NoError(t, err)
+	op.ForceRescan = true
+
+	fake := &fakeScanRequester{}
+	outcome, err := driveChecking(t.Context(), db, op, driveKind(false), passingCheckSet(), readyFacts(), nil, nil, fake, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, CheckRescanRequested, outcome, "a resume's force flag rescans before judging even when the facts are fresh")
+	assert.Len(t, fake.requests, 1)
+
+	var forceRescan bool
+	require.NoError(t, db.QueryRow("SELECT force_rescan FROM om_operations WHERE id = $1", op.ID).Scan(&forceRescan))
+	assert.False(t, forceRescan, "the one-shot flag is consumed so the next tick judges the refreshed facts")
+}
