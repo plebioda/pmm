@@ -18,6 +18,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -528,8 +529,13 @@ export const ImportDialog = ({
             variant="contained"
             disabled={resume.isPending}
             onClick={onRecheck}
+            startIcon={
+              resume.isPending ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : undefined
+            }
           >
-            Re-check and retry
+            {resume.isPending ? 'Re-checking…' : 'Re-check and retry'}
           </Button>
         )}
       </DialogActions>
