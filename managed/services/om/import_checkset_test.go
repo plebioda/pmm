@@ -132,4 +132,16 @@ func TestImportElevationRule(t *testing.T) {
 		assert.True(t, result.Blocked)
 		assert.Equal(t, importReasonCannotElevate, result.Reason)
 	})
+
+	t.Run("skips an arbiter whose agent cannot escalate", func(t *testing.T) {
+		arbiterRule := importElevationRule(importParams{Members: []importMember{
+			{MemberID: "m-1", Host: "mongo-1:27017"},
+			{MemberID: "arb", Host: "arb:27017", IsArbiter: true},
+		}})
+		result := arbiterRule(CheckContext{SubjectFacts: map[string]map[string]any{
+			"mongo-1:27017": {factAgentElevation: elevationRoot},
+			"arb:27017":     {factAgentElevation: elevationNone},
+		}})
+		assert.False(t, result.Blocked)
+	})
 }

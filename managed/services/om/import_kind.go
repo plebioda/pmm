@@ -182,11 +182,14 @@ func importCheckSet(op *models.OmOperation) CheckSet {
 	}
 }
 
-// importElevationRule refuses an import whose member reports a pmm-agent that cannot become root to
-// manage its mongod; a member with no elevation fact yet is left for a later scan rather than blocked.
+// importElevationRule refuses an import whose data member reports a pmm-agent that cannot become root to
+// manage its mongod; a member with no elevation fact is left for a later scan, and an arbiter is skipped.
 func importElevationRule(params importParams) BlockingRule {
 	return func(ctx CheckContext) RuleResult {
 		for _, member := range params.Members {
+			if member.IsArbiter {
+				continue
+			}
 			elevation, ok := ctx.SubjectFacts[member.Host][factAgentElevation].(string)
 			if !ok || elevation == "" {
 				continue
