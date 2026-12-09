@@ -62,6 +62,7 @@ const (
 
 // importFactMaxAge bounds how old an import-readiness fact may be before it reads as missing.
 const importFactMaxAge = 5 * time.Minute
+
 // importDeadline bounds how long an import may stay queued and running before it is timed out.
 const importDeadline = 30 * time.Minute
 
