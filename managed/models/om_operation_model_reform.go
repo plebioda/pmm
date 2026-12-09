@@ -54,7 +54,7 @@ func (v *omOperationTableType) Columns() []string {
 		"finished_at",
 		"confirm_phrase",
 		"residual_hosts",
-		"force_rescan",
+		"rescan_requested_at",
 	}
 }
 
@@ -105,7 +105,7 @@ var OmOperationTable = &omOperationTableType{
 			{Name: "FinishedAt", Type: "*time.Time", Column: "finished_at"},
 			{Name: "ConfirmPhrase", Type: "*string", Column: "confirm_phrase"},
 			{Name: "ResidualHosts", Type: "[]uint8", Column: "residual_hosts"},
-			{Name: "ForceRescan", Type: "bool", Column: "force_rescan"},
+			{Name: "RescanRequestedAt", Type: "*time.Time", Column: "rescan_requested_at"},
 		},
 		PKFieldIndex: 0,
 	},
@@ -141,7 +141,7 @@ func (s OmOperation) String() string {
 	res[23] = "FinishedAt: " + reform.Inspect(s.FinishedAt, true)
 	res[24] = "ConfirmPhrase: " + reform.Inspect(s.ConfirmPhrase, true)
 	res[25] = "ResidualHosts: " + reform.Inspect(s.ResidualHosts, true)
-	res[26] = "ForceRescan: " + reform.Inspect(s.ForceRescan, true)
+	res[26] = "RescanRequestedAt: " + reform.Inspect(s.RescanRequestedAt, true)
 	return strings.Join(res, ", ")
 }
 
@@ -175,7 +175,7 @@ func (s *OmOperation) Values() []interface{} {
 		s.FinishedAt,
 		s.ConfirmPhrase,
 		s.ResidualHosts,
-		s.ForceRescan,
+		s.RescanRequestedAt,
 	}
 }
 
@@ -209,7 +209,7 @@ func (s *OmOperation) Pointers() []interface{} {
 		&s.FinishedAt,
 		&s.ConfirmPhrase,
 		&s.ResidualHosts,
-		&s.ForceRescan,
+		&s.RescanRequestedAt,
 	}
 }
 

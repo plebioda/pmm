@@ -1974,10 +1974,9 @@ END $$`,
 		`ALTER TABLE om_cluster_members ALTER COLUMN is_arbiter DROP DEFAULT`,
 	},
 	{
-		// Operations for MongoDB (PMM-16079): a one-shot flag an explicit resume sets so the next
-		// checking tick re-scans the members before judging, bypassing the readiness facts' max age.
-		`ALTER TABLE om_operations ADD COLUMN force_rescan BOOLEAN NOT NULL DEFAULT false`,
-		`ALTER TABLE om_operations ALTER COLUMN force_rescan DROP DEFAULT`,
+		// Operations for MongoDB (PMM-16079): the instant an explicit resume asks for a fresh member scan,
+		// so the driver judges a member only on a reading collected after it, never one from before the fix.
+		`ALTER TABLE om_operations ADD COLUMN rescan_requested_at TIMESTAMPTZ`,
 	},
 }
 

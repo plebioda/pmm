@@ -73,9 +73,9 @@ func resumeOperation(ctx context.Context, db *reform.DB, op *models.OmOperation,
 		}
 		resumed = true
 		if target == models.OmOperationChecking {
-			// An explicit resume re-scans the members before judging, so a readiness fact measured
-			// since the failure, such as an agent's elevation after remediation, is read afresh.
-			_, err = tx.Exec("UPDATE om_operations SET force_rescan = true WHERE id = $1", op.ID)
+			// An explicit resume re-scans the members and judges only on a reading collected after it,
+			// so an agent's elevation fixed since the failure is read afresh, not left over from before.
+			_, err = tx.Exec("UPDATE om_operations SET rescan_requested_at = now() WHERE id = $1", op.ID)
 			if err != nil {
 				return err
 			}

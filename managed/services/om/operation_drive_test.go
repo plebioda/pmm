@@ -196,21 +196,44 @@ func TestDriveCheckingRequestsRescanWhenOverAge(t *testing.T) {
 	assert.Len(t, fake.requests, 1)
 }
 
-func TestDriveCheckingForcesRescanAfterResume(t *testing.T) {
+func TestDriveCheckingWaitsForPostResumeScan(t *testing.T) {
 	db := lockTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	op := checkingOp(t, db.Querier, clusterID)
-	_, err := db.Exec("UPDATE om_operations SET force_rescan = true WHERE id = $1", op.ID)
+	resumedAt := time.Now()
+	_, err := db.Exec("UPDATE om_operations SET rescan_requested_at = $1 WHERE id = $2", resumedAt, op.ID)
 	require.NoError(t, err)
-	op.ForceRescan = true
+	op.RescanRequestedAt = &resumedAt
 
 	fake := &fakeScanRequester{}
-	outcome, err := driveChecking(t.Context(), db, op, driveKind(false), passingCheckSet(), readyFacts(), nil, nil, fake, nil, nil)
+	ages := map[string]time.Duration{"ready": time.Hour}
+	outcome, err := driveChecking(t.Context(), db, op, driveKind(true), passingCheckSet(), readyFacts(), ages, nil, fake, nil, nil)
 	require.NoError(t, err)
-	assert.Equal(t, CheckRescanRequested, outcome, "a resume's force flag rescans before judging even when the facts are fresh")
+	assert.Equal(t, CheckRescanRequested, outcome, "a resume waits for a reading collected after it, not one left over from before")
 	assert.Len(t, fake.requests, 1)
 
-	var forceRescan bool
-	require.NoError(t, db.QueryRow("SELECT force_rescan FROM om_operations WHERE id = $1", op.ID).Scan(&forceRescan))
-	assert.False(t, forceRescan, "the one-shot flag is consumed so the next tick judges the refreshed facts")
+	var requestedAt *time.Time
+	require.NoError(t, db.QueryRow("SELECT rescan_requested_at FROM om_operations WHERE id = $1", op.ID).Scan(&requestedAt))
+	assert.NotNil(t, requestedAt, "the request stands until a post-resume reading arrives")
+}
+
+func TestDriveCheckingJudgesAfterPostResumeScan(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	op := checkingOp(t, db.Querier, clusterID)
+	resumedAt := time.Now().Add(-time.Hour)
+	_, err := db.Exec("UPDATE om_operations SET rescan_requested_at = $1 WHERE id = $2", resumedAt, op.ID)
+	require.NoError(t, err)
+	op.RescanRequestedAt = &resumedAt
+
+	fake := &fakeScanRequester{}
+	ages := map[string]time.Duration{"ready": time.Second}
+	outcome, err := driveChecking(t.Context(), db, op, driveKind(true), passingCheckSet(), readyFacts(), ages, nil, fake, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, AwaitingConfirmation, outcome, "a reading collected after the resume is judged")
+	assert.Empty(t, fake.requests)
+
+	var requestedAt *time.Time
+	require.NoError(t, db.QueryRow("SELECT rescan_requested_at FROM om_operations WHERE id = $1", op.ID).Scan(&requestedAt))
+	assert.Nil(t, requestedAt, "the request is cleared once a post-resume reading arrives")
 }
