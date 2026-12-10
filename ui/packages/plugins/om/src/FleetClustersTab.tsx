@@ -48,6 +48,8 @@ import {
   CLUSTER_TYPE_LABEL,
   FLEET_NOT_COLLECTED,
   OPERATIONS_DOC_URL,
+  PBM_STATE_OPTIONS,
+  pbmStateRank,
   PROCESS_ROLE_LABEL,
 } from './constants';
 import { NESTED_TABLE_WRAPPER } from './nestedTable';
@@ -57,6 +59,12 @@ import { MemberState } from './components/MemberState';
 import { ServiceLink } from './components/ServiceLink';
 import { Duration, Percent } from './components/Metric';
 import { Age } from './components/Age';
+import { BackupBadge } from './components/BackupBadge';
+import {
+  pbmByClusterId,
+  pbmSummaryOf,
+  useClusterPbmSummaries,
+} from './pbmHooks';
 import {
   MultiSelectFilter,
   type FilterOption,
@@ -81,6 +89,8 @@ import type {
   OmClusterHealth,
   OmClusterRow,
   OmClusterType,
+  OmPbmState,
+  OmPbmSummary,
   OmProcessRole,
 } from './types';
 import { OmError } from './components/OmError';
@@ -255,7 +265,9 @@ const ClusterVersions = ({ cluster }: { cluster: OmClusterRow }) => {
   );
 };
 
-function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
+function useColumns(
+  pbmByCluster: Map<string, OmPbmSummary>
+): MRT_ColumnDef<OmClusterRow>[] {
   return useMemo(
     () => [
       {
@@ -330,6 +342,30 @@ function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
         Cell: ({ row: { original } }) => (
           <ClusterHealthBadge health={original.health} />
         ),
+      },
+      {
+        // The managed cluster's backup posture; monitored clusters have none.
+        accessorFn: (row) =>
+          pbmSummaryOf(row.om_cluster_id, pbmByCluster)?.state,
+        id: 'backup',
+        header: 'Backup',
+        size: 150,
+        sortUndefined: 'last',
+        filterFn: anyOf(
+          (row) => pbmSummaryOf(row.om_cluster_id, pbmByCluster)?.state
+        ),
+        // Worst first ascending, by rank rather than the state's spelling.
+        sortingFn: (a, b, columnId) =>
+          pbmStateRank(a.getValue<OmPbmState>(columnId)) -
+          pbmStateRank(b.getValue<OmPbmState>(columnId)),
+        Cell: ({ row: { original } }) => {
+          const summary = pbmSummaryOf(original.om_cluster_id, pbmByCluster);
+          return summary ? (
+            <BackupBadge summary={summary} />
+          ) : (
+            <Unavailable reason="not_managed" />
+          );
+        },
       },
       {
         // Plain text, never a status colour: the Health column is the verdict.
@@ -430,7 +466,7 @@ function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
           ),
       },
     ],
-    []
+    [pbmByCluster]
   );
 }
 
@@ -664,7 +700,7 @@ const withPicked = (options: FilterOption[], picked: string[]) => [
     .map((value) => ({ value, label: value })),
 ];
 
-type FilterColumn = 'health' | 'type' | 'env_name';
+type FilterColumn = 'health' | 'backup' | 'type' | 'env_name';
 
 /**
  * Trouble first: a degraded or down cluster leads its group. Groups themselves keep
@@ -730,6 +766,12 @@ const ClusterFilterBar = ({
         onChange={pick('health')}
       />
       <MultiSelectFilter
+        label="Backup"
+        options={withPicked(PBM_STATE_OPTIONS, picked('backup'))}
+        value={picked('backup')}
+        onChange={pick('backup')}
+      />
+      <MultiSelectFilter
         label="Type"
         options={withPicked(TYPE_OPTIONS, picked('type'))}
         value={picked('type')}
@@ -782,7 +824,12 @@ const ClustersTable = ({ rows }: { rows: OmClusterRow[] }) => {
   // The whole fleet, not the matches: a group folded away stays folded while a
   // filter hides it and brings it back.
   const { expanded, onExpandedChange } = useGroupedExpansion(rows, grouping);
-  const columns = useColumns();
+  const { data: pbmSummaries } = useClusterPbmSummaries();
+  const pbmByCluster = useMemo(
+    () => pbmByClusterId(pbmSummaries),
+    [pbmSummaries]
+  );
+  const columns = useColumns(pbmByCluster);
   const table = useMaterialReactTable({
     ...tableProps,
     columns,
@@ -950,9 +997,8 @@ const Counts = ({
  */
 export const FleetClustersTab = () => {
   const { data, isPending, isError, error } = useOmTopology();
-  // Read only to say when it fails. This tab shows no scan results, but the Services
-  // tab beside it does, and the reader should learn they are missing here rather
-  // than from a column of blanks one click away. Same query, so it is shared.
+  // Read only to flag when it fails: this tab shows no scan results, but the Services tab
+  // beside it does, so the reader learns they are missing here. Same query, so it is shared.
   const { isError: inventoryFailed, error: inventoryError } =
     useOmInventoryServices();
   const rows = useMemo(() => toClusterRows(data), [data]);

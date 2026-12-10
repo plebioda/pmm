@@ -39,10 +39,18 @@ import {
 import {
   FLEET_NOT_COLLECTED,
   OPERATIONS_DOC_URL,
+  PBM_STATE_OPTIONS,
+  pbmStateRank,
   PROCESS_ROLE_LABEL,
 } from './constants';
 import { SnapshotBar } from './components/SnapshotBar';
+import { BackupBadge } from './components/BackupBadge';
 import { StatusBadge } from './components/HealthBadge';
+import {
+  pbmByClusterId,
+  pbmSummaryOf,
+  useClusterPbmSummaries,
+} from './pbmHooks';
 import { MemberState } from './components/MemberState';
 import { ServiceLink } from './components/ServiceLink';
 import { Duration, Percent } from './components/Metric';
@@ -74,6 +82,8 @@ import {
 } from './useTableUrlState';
 import type {
   OmInventoryService,
+  OmPbmState,
+  OmPbmSummary,
   OmServiceInventoryRow,
   OmServiceStatus,
 } from './types';
@@ -184,7 +194,8 @@ const groupLabel = (row: MRT_Row<OmServiceInventoryRow>) => {
 
 /** Columns for the flat service table. Grouping keys lead, then identity, then load. */
 function useColumns(
-  estate: OmEstateStatus
+  estate: OmEstateStatus,
+  pbmByCluster: Map<string, OmPbmSummary>
 ): MRT_ColumnDef<OmServiceInventoryRow>[] {
   return useMemo(
     () => [
@@ -248,6 +259,42 @@ function useColumns(
             notRunningAt={notRunningScanAt(original.inventory)}
           />
         ),
+      },
+      {
+        // The owning managed cluster's backup posture, so it is the same on every
+        // member of a cluster; monitored clusters have none.
+        accessorFn: (row) =>
+          pbmSummaryOf(row.inventory?.om_cluster_id, pbmByCluster)?.state,
+        id: 'backup',
+        size: 150,
+        header: 'Backup',
+        sortUndefined: 'last',
+        filterVariant: 'multi-select',
+        filterSelectOptions: PBM_STATE_OPTIONS,
+        // Exact match on any picked state: the multi-select default matches substrings.
+        filterFn: (row, columnId, value) => {
+          const picked = Array.isArray(value) ? value : value ? [value] : [];
+          const state = row.getValue<OmPbmState | undefined>(columnId);
+          return (
+            picked.length === 0 ||
+            (state !== undefined && picked.includes(state))
+          );
+        },
+        // Worst first ascending, by rank rather than the state's spelling.
+        sortingFn: (a, b, columnId) =>
+          pbmStateRank(a.getValue<OmPbmState>(columnId)) -
+          pbmStateRank(b.getValue<OmPbmState>(columnId)),
+        Cell: ({ row: { original } }) => {
+          const summary = pbmSummaryOf(
+            original.inventory?.om_cluster_id,
+            pbmByCluster
+          );
+          return summary ? (
+            <BackupBadge summary={summary} />
+          ) : (
+            <Unavailable reason="not_managed" />
+          );
+        },
       },
       {
         accessorKey: 'process_role',
@@ -466,7 +513,7 @@ function useColumns(
         visibleInShowHideMenu: false,
       },
     ],
-    [estate]
+    [estate, pbmByCluster]
   );
 }
 
@@ -612,7 +659,12 @@ export const FleetServicesTab = () => {
     NO_GROUPING
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const columns = useColumns(estate);
+  const { data: pbmSummaries } = useClusterPbmSummaries();
+  const pbmByCluster = useMemo(
+    () => pbmByClusterId(pbmSummaries),
+    [pbmSummaries]
+  );
+  const columns = useColumns(estate, pbmByCluster);
   const joined = useMemo(
     () => joinServiceInventory(toServiceRows(data), inventory),
     [data, inventory]
