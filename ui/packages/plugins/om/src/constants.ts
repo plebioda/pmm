@@ -23,6 +23,7 @@ import type {
   OmClusterType,
   OmHostDatabaseState,
   OmOperationStatus,
+  OmPbmState,
   OmProcessRole,
   OmScanErrorCode,
   OmTopologyRunStatus,
@@ -119,6 +120,43 @@ export const CLUSTER_HEALTH_COLOR: Record<OmClusterHealth, ChipProps['color']> =
     down: 'error',
     unknown: 'default',
   };
+
+/** A managed cluster's backup state as the Clusters tab labels it. */
+export const PBM_STATE_LABEL: Record<OmPbmState, string> = {
+  read: 'Configured',
+  not_configured: 'Not configured',
+  unreadable: 'Unreadable',
+  not_installed: 'No agent',
+  unknown: 'Unknown',
+};
+
+export const PBM_STATE_COLOR: Record<OmPbmState, ChipProps['color']> = {
+  read: 'success',
+  not_configured: 'warning',
+  unreadable: 'error',
+  not_installed: 'default',
+  unknown: 'default',
+};
+
+/** Worst first: the order the Backup filter offers and the Backup column sorts by. */
+export const PBM_STATE_ORDER: OmPbmState[] = [
+  'unreadable',
+  'not_configured',
+  'not_installed',
+  'unknown',
+  'read',
+];
+
+export const PBM_STATE_OPTIONS = PBM_STATE_ORDER.map((state) => ({
+  value: state,
+  label: PBM_STATE_LABEL[state],
+}));
+
+/** A state's sort rank; a value outside the known set sorts after every known one. */
+export const pbmStateRank = (state: OmPbmState): number => {
+  const rank = PBM_STATE_ORDER.indexOf(state);
+  return rank < 0 ? PBM_STATE_ORDER.length : rank;
+};
 
 /**
  * How each of the three database states reads on the Hosts page.

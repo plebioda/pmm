@@ -38,6 +38,18 @@ const { useOmTopology, useOmInventoryServices } = vi.hoisted(() => ({
   useOmInventoryServices: vi.fn(),
 }));
 
+const { pbmSummaries } = vi.hoisted(() => ({
+  pbmSummaries: { current: [] as unknown[] },
+}));
+
+vi.mock('../src/pbmHooks', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    useClusterPbmSummaries: () => ({ data: pbmSummaries.current }),
+  };
+});
+
 vi.mock('../src/topologyHooks', () => ({ useOmTopology }));
 vi.mock('../src/inventoryHooks', () => ({
   useOmInventoryServices,
@@ -136,6 +148,7 @@ const clusterNames = () =>
 
 describe('FleetClustersTab', () => {
   beforeEach(() => {
+    pbmSummaries.current = [];
     useOmTopology.mockReturnValue({
       data: mixedEstate(),
       isPending: false,
@@ -171,6 +184,50 @@ describe('FleetClustersTab', () => {
     renderPage();
 
     expect(screen.queryByText('Could not read scan results')).toBeNull();
+  });
+
+  it('shows a managed cluster its backup state, a monitored one none', () => {
+    useOmTopology.mockReturnValue({
+      data: topology([
+        {
+          env_name: 'production',
+          clusters: [
+            cluster({
+              name: 'alpha',
+              managed: true,
+              om_cluster_id: 'c-alpha',
+              services: [service({ service_name: 'alpha-1' })],
+            }),
+            cluster({
+              name: 'bravo',
+              services: [service({ service_name: 'bravo-1' })],
+            }),
+          ],
+        },
+      ]),
+      isPending: false,
+      isError: false,
+    });
+    pbmSummaries.current = [
+      {
+        cluster_id: 'c-alpha',
+        state: 'read',
+        reason: '',
+        storage_type: 's3',
+        backup_count: 1,
+        stale: false,
+      },
+    ];
+    renderPage();
+
+    const rowFor = (name: string) =>
+      clusterRows().find((row) =>
+        row.textContent?.includes(name)
+      ) as HTMLElement;
+    expect(
+      within(rowFor('alpha')).getByTestId('om-pbm-state')
+    ).toHaveTextContent('Configured');
+    expect(within(rowFor('bravo')).queryByTestId('om-pbm-state')).toBeNull();
   });
 
   it('links an empty fleet to the Operations for MongoDB guide', () => {
