@@ -235,7 +235,8 @@ type TriggerHostBootstrapBody struct {
 	// BootstrapMemberConfig.priority. A key outside node_ids is rejected.
 	MemberConfigs map[string]TriggerHostBootstrapParamsBodyMemberConfigsAnon `json:"member_configs,omitempty"`
 
-	// MongoDB administrator to create with the root role; empty creates none.
+	// MongoDB administrator to create with the root role and keep; empty uses a
+	// temporary one that the install drops.
 	AdminUsername string `json:"admin_username,omitempty"`
 
 	// Administrator's password, valid under SASLprep; requires admin_username.

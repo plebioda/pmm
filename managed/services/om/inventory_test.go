@@ -1796,7 +1796,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 		stub := newSEPStubSeq(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
-			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "create_admin_user", "status": "pending"}]}`,
+			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "initiate_replica_set", "status": "pending"}], "create_admin_user": true}`,
 		)
 		svc := stub.bootstrapService(t)
 
@@ -1824,7 +1824,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 		stub := newSEPStubSeq(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
-			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "create_admin_user", "status": "pending"}]}`,
+			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "initiate_replica_set", "status": "pending"}], "create_admin_user": true}`,
 		)
 		svc := stub.bootstrapService(t)
 
@@ -1882,7 +1882,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 		stub := newSEPStubSeq(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
-			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "create_pmm_monitoring_user", "status": "pending"}]}`,
+			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "initiate_replica_set", "status": "pending"}]}`,
 			`{"id": "run-abc", "status": "running", "cancel_requested": true, "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": []}`,
 		)
 		svc := stub.service(t)
@@ -1906,7 +1906,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 		stub := newSEPStubSeq(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
-			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "create_admin_user", "status": "pending"}]}`,
+			`{"id": "run-abc", "status": "running", "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": [{"name": "initiate_replica_set", "status": "pending"}], "create_admin_user": true}`,
 			`{"id": "run-abc", "status": "running", "cancel_requested": true, "install_method": "packages", "os": "ubuntu", "mongodb_version": "7.0.8", "replica_set_name": "rs-orders-prod", "started_at": "2026-01-01T00:00:00Z", "hosts": [], "run_steps": []}`,
 		)
 		svc := stub.bootstrapService(t)
@@ -2103,10 +2103,10 @@ func TestGetBootstrapRun(t *testing.T) {
 					"host": "n1",
 					"steps": [{"name": "pre_check", "status": "succeeded", "attempt_count": 1}],
 					"rollback_steps": [{"name": "stop_service", "status": "pending", "attempt_count": 0}],
-					"finalize_steps": [{"name": "enable_auth", "status": "pending", "attempt_count": 0}]
+					"finalize_steps": [{"name": "a_finalize_step", "status": "pending", "attempt_count": 0}]
 				}
 			],
-			"run_steps": [{"name": "rs_initiate", "status": "pending", "attempt_count": 0}]
+			"run_steps": [{"name": "initiate_replica_set", "status": "pending", "attempt_count": 0}]
 		}`)
 		svc := stub.service(t)
 
@@ -2127,12 +2127,12 @@ func TestGetBootstrapRun(t *testing.T) {
 		assert.Equal(t, "succeeded", response.GetHosts()[0].GetSteps()[0].GetStatus())
 		assert.Equal(t, "stop_service", response.GetHosts()[0].GetRollbackSteps()[0].GetName())
 		require.Len(t, response.GetHosts()[0].GetFinalizeSteps(), 2)
-		assert.Equal(t, "enable_auth", response.GetHosts()[0].GetFinalizeSteps()[0].GetName())
+		assert.Equal(t, "a_finalize_step", response.GetHosts()[0].GetFinalizeSteps()[0].GetName())
 		// confirm_monitoring is appended by PMM itself and stays pending until the run succeeds.
 		assert.Equal(t, "confirm_monitoring", response.GetHosts()[0].GetFinalizeSteps()[1].GetName())
 		assert.Equal(t, "pending", response.GetHosts()[0].GetFinalizeSteps()[1].GetStatus())
 		require.Len(t, response.GetRunSteps(), 1)
-		assert.Equal(t, "rs_initiate", response.GetRunSteps()[0].GetName())
+		assert.Equal(t, "initiate_replica_set", response.GetRunSteps()[0].GetName())
 	})
 
 	t.Run("confirms monitoring against the inventory app once the run has succeeded", func(t *testing.T) {
