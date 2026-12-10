@@ -23,6 +23,7 @@ import type {
   OmClusterType,
   OmHostDatabaseState,
   OmOperationStatus,
+  OmPbmState,
   OmProcessRole,
   OmScanErrorCode,
   OmTopologyRunStatus,
@@ -119,6 +120,23 @@ export const CLUSTER_HEALTH_COLOR: Record<OmClusterHealth, ChipProps['color']> =
     down: 'error',
     unknown: 'default',
   };
+
+/** A managed cluster's backup state as the Clusters tab labels it. */
+export const PBM_STATE_LABEL: Record<OmPbmState, string> = {
+  read: 'Configured',
+  not_configured: 'Not configured',
+  unreadable: 'Unreadable',
+  not_installed: 'No agent',
+  unknown: 'Unknown',
+};
+
+export const PBM_STATE_COLOR: Record<OmPbmState, ChipProps['color']> = {
+  read: 'success',
+  not_configured: 'warning',
+  unreadable: 'error',
+  not_installed: 'default',
+  unknown: 'default',
+};
 
 /**
  * How each of the three database states reads on the Hosts page.
