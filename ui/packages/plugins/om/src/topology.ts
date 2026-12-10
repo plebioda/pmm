@@ -29,6 +29,7 @@ import type {
   OmClusterHealth,
   OmClusterRow,
   OmEnvironmentSection,
+  OmInventoryService,
   OmProcessRole,
   OmService,
   OmServiceRow,
@@ -316,6 +317,37 @@ export function toClusterRows(
       rollUpCluster(cluster, environment.env_name)
     )
   );
+}
+
+/** Fill each managed cluster's `om_cluster_id` from the inventory, so a managed-cluster read
+ * keys off the UUID (`om_clusters.id`) and never the observational topology `id`. */
+export function withManagedClusterIds(
+  rows: OmClusterRow[],
+  inventory: OmInventoryService[] | undefined
+): OmClusterRow[] {
+  if (!inventory?.length) {
+    return rows;
+  }
+  const clusterIdByServiceId = new Map<string, string>();
+  for (const service of inventory) {
+    if (service.om_cluster_id) {
+      clusterIdByServiceId.set(service.service_id, service.om_cluster_id);
+    }
+  }
+  return rows.map((row) => {
+    if (!row.managed) {
+      return row;
+    }
+    for (const service of row.services) {
+      const omClusterId = service.service_id
+        ? clusterIdByServiceId.get(service.service_id)
+        : undefined;
+      if (omClusterId) {
+        return { ...row, om_cluster_id: omClusterId };
+      }
+    }
+    return row;
+  });
 }
 
 /**

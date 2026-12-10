@@ -57,6 +57,9 @@ import { MemberState } from './components/MemberState';
 import { ServiceLink } from './components/ServiceLink';
 import { Duration, Percent } from './components/Metric';
 import { Age } from './components/Age';
+import { BackupBadge } from './components/BackupBadge';
+import { ClusterBackup } from './components/ClusterBackup';
+import { pbmByClusterId, useClusterPbmSummaries } from './pbmHooks';
 import {
   MultiSelectFilter,
   type FilterOption,
@@ -76,11 +79,13 @@ import {
   compareVersions,
   downFirst,
   toClusterRows,
+  withManagedClusterIds,
 } from './topology';
 import type {
   OmClusterHealth,
   OmClusterRow,
   OmClusterType,
+  OmPbmSummary,
   OmProcessRole,
 } from './types';
 import { OmError } from './components/OmError';
@@ -255,7 +260,9 @@ const ClusterVersions = ({ cluster }: { cluster: OmClusterRow }) => {
   );
 };
 
-function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
+function useColumns(
+  pbmByCluster: Map<string, OmPbmSummary>
+): MRT_ColumnDef<OmClusterRow>[] {
   return useMemo(
     () => [
       {
@@ -305,6 +312,13 @@ function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
                 Managed
               </Typography>
             )}
+            <BackupBadge
+              summary={
+                original.om_cluster_id
+                  ? pbmByCluster.get(original.om_cluster_id)
+                  : undefined
+              }
+            />
           </Stack>
         ),
       },
@@ -430,7 +444,7 @@ function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
           ),
       },
     ],
-    []
+    [pbmByCluster]
   );
 }
 
@@ -782,7 +796,12 @@ const ClustersTable = ({ rows }: { rows: OmClusterRow[] }) => {
   // The whole fleet, not the matches: a group folded away stays folded while a
   // filter hides it and brings it back.
   const { expanded, onExpandedChange } = useGroupedExpansion(rows, grouping);
-  const columns = useColumns();
+  const { data: pbmSummaries } = useClusterPbmSummaries();
+  const pbmByCluster = useMemo(
+    () => pbmByClusterId(pbmSummaries),
+    [pbmSummaries]
+  );
+  const columns = useColumns(pbmByCluster);
   const table = useMaterialReactTable({
     ...tableProps,
     columns,
@@ -826,7 +845,18 @@ const ClustersTable = ({ rows }: { rows: OmClusterRow[] }) => {
     // refetches -- an index-based fallback would misattribute that state the moment
     // the row order shifted between polls.
     getRowId: (row) => row.id,
-    renderDetailPanel: ({ row }) => <ClusterServices cluster={row.original} />,
+    renderDetailPanel: ({ row }) => (
+      <>
+        <ClusterBackup
+          summary={
+            row.original.om_cluster_id
+              ? pbmByCluster.get(row.original.om_cluster_id)
+              : undefined
+          }
+        />
+        <ClusterServices cluster={row.original} />
+      </>
+    ),
     renderEmptyRowsFallback: () => (
       <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
         No cluster matches the search and filters.
@@ -950,12 +980,17 @@ const Counts = ({
  */
 export const FleetClustersTab = () => {
   const { data, isPending, isError, error } = useOmTopology();
-  // Read only to say when it fails. This tab shows no scan results, but the Services
-  // tab beside it does, and the reader should learn they are missing here rather
-  // than from a column of blanks one click away. Same query, so it is shared.
-  const { isError: inventoryFailed, error: inventoryError } =
-    useOmInventoryServices();
-  const rows = useMemo(() => toClusterRows(data), [data]);
+  // The inventory resolves each managed cluster's om_cluster_id for the backup join, and
+  // flags scan failures here that the Services tab would otherwise show a click away.
+  const {
+    data: inventoryServices,
+    isError: inventoryFailed,
+    error: inventoryError,
+  } = useOmInventoryServices();
+  const rows = useMemo(
+    () => withManagedClusterIds(toClusterRows(data), inventoryServices),
+    [data, inventoryServices]
+  );
 
   if (isPending) {
     return <LinearProgress />;

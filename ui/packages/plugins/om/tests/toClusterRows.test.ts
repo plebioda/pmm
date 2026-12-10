@@ -24,9 +24,12 @@ import {
   serviceStatusRank,
   toClusterRows,
   toEnvironmentSections,
+  withManagedClusterIds,
 } from '../src/topology';
 import type {
   OmCluster,
+  OmClusterRow,
+  OmInventoryService,
   OmService,
   OmServiceStatus,
   OmTopologyResponse,
@@ -581,5 +584,67 @@ describe('compareVersions', () => {
       '8.0.0',
       '8.0.0-1',
     ]);
+  });
+});
+
+const inventoryService = (
+  overrides: Partial<OmInventoryService>
+): OmInventoryService => ({
+  service_id: 'svc',
+  node_id: 'node',
+  observed: {},
+  freshness: { consecutive_failures: 0 },
+  ...overrides,
+});
+
+const managedAndMonitoredRows = (): OmClusterRow[] =>
+  toClusterRows(
+    topology([
+      {
+        env_name: 'sandbox',
+        clusters: [
+          cluster({
+            managed: true,
+            services: [service({ service_id: 's-managed' })],
+          }),
+          cluster({
+            managed: false,
+            services: [service({ service_id: 's-monitored' })],
+          }),
+        ],
+      },
+    ])
+  );
+
+describe('withManagedClusterIds', () => {
+  it('fills a managed row from the inventory service that carries om_cluster_id', () => {
+    const [managed, monitored] = withManagedClusterIds(
+      managedAndMonitoredRows(),
+      [
+        inventoryService({
+          service_id: 's-managed',
+          om_cluster_id: 'uuid-managed',
+        }),
+        inventoryService({ service_id: 's-monitored' }),
+      ]
+    );
+
+    expect(managed.om_cluster_id).toBe('uuid-managed');
+    expect(monitored.om_cluster_id).toBeUndefined();
+  });
+
+  it('leaves a managed row unresolved when no inventory service matches it', () => {
+    const [managed] = withManagedClusterIds(managedAndMonitoredRows(), [
+      inventoryService({ service_id: 'other', om_cluster_id: 'uuid-other' }),
+    ]);
+
+    expect(managed.om_cluster_id).toBeUndefined();
+  });
+
+  it('returns the rows unchanged when the inventory is absent', () => {
+    const rows = managedAndMonitoredRows();
+
+    expect(withManagedClusterIds(rows, undefined)).toBe(rows);
+    expect(withManagedClusterIds(rows, [])).toBe(rows);
   });
 });
