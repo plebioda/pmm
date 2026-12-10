@@ -42,7 +42,8 @@ func refreshRetryWindowOpen(run *extensionsBootstrapRun, now time.Time) bool {
 
 const (
 	bootstrapMongoDBUsername = "pmm"
-	createAdminUserStep      = "create_admin_user"
+	bootstrapAdminUsername   = "pmm_bootstrap"
+	initiateReplicaSetStep   = "initiate_replica_set"
 )
 
 var errAdminPasswordGone = errors.New("the administrator password is not stored")
@@ -193,7 +194,7 @@ func (s *Service) dispatchRollback(ctx context.Context, run *extensionsBootstrap
 func (s *Service) dispatchRunStep(ctx context.Context, run *extensionsBootstrapRun, stepName string) {
 	params, err := s.paramsForStep(ctx, run.ID, stepName)
 	if errors.Is(err, errAdminPasswordGone) {
-		// No later tick can recover it, and the run must not stay up with authorization off.
+		// No later tick can recover it, so the replica set can never be formed.
 		s.abandonRun(ctx, run.ID, err.Error())
 		return
 	}
@@ -278,13 +279,7 @@ func (s *Service) paramsForStep(ctx context.Context, runID, stepName string) (ma
 			return nil, err
 		}
 		return map[string]string{"key_file_content": secret.KeyFile.Reveal()}, nil
-	case "create_pmm_monitoring_user":
-		secret, err := s.ensureBootstrapSecret(ctx, runID)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]string{"username": secret.MongoDBUsername.Reveal(), "password": secret.MongoDBPassword.Reveal()}, nil
-	case createAdminUserStep:
+	case initiateReplicaSetStep:
 		secret, err := models.FindOmBootstrapSecretByRunID(s.db.Querier, runID)
 		if errors.Is(err, models.ErrNotFound) {
 			return nil, errAdminPasswordGone
@@ -295,7 +290,12 @@ func (s *Service) paramsForStep(ctx context.Context, runID, stepName string) (ma
 		if secret.AdminPassword.Reveal() == "" {
 			return nil, errAdminPasswordGone
 		}
-		return map[string]string{"username": secret.AdminUsername.Reveal(), "password": secret.AdminPassword.Reveal()}, nil
+		return map[string]string{
+			"admin_username":      secret.AdminUsername.Reveal(),
+			"admin_password":      secret.AdminPassword.Reveal(),
+			"monitoring_username": secret.MongoDBUsername.Reveal(),
+			"monitoring_password": secret.MongoDBPassword.Reveal(),
+		}, nil
 	default:
 		return nil, nil //nolint:nilnil // "no params needed" is not an error
 	}
@@ -328,9 +328,13 @@ func (s *Service) ensureBootstrapSecret(_ context.Context, runID string) (*model
 	return created, nil
 }
 
-// newBootstrapSecret generates a run's monitoring user password and keyFile.
+// newBootstrapSecret generates a run's keyFile and the users of its monitoring agent and temporary administrator.
 func newBootstrapSecret() (*models.OmBootstrapSecret, error) {
 	password, err := generateBootstrapSecret(bootstrapPasswordBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate a password: %w", err)
+	}
+	adminPassword, err := generateBootstrapSecret(bootstrapPasswordBytes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate a password: %w", err)
 	}
@@ -342,6 +346,8 @@ func newBootstrapSecret() (*models.OmBootstrapSecret, error) {
 		MongoDBUsername: bootstrapMongoDBUsername,
 		MongoDBPassword: models.OmMongoDBPassword(password),
 		KeyFile:         models.OmKeyFile(keyFile),
+		AdminUsername:   bootstrapAdminUsername,
+		AdminPassword:   models.OmAdminPassword(adminPassword),
 	}, nil
 }
 
