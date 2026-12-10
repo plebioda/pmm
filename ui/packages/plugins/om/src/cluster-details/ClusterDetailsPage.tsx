@@ -27,6 +27,7 @@ import {
   servicesByNode,
   sharedNodes,
 } from '../cluster-events';
+import { useClusterOperations } from '../components/ClusterOperations';
 import { EmptyState } from '../components/EmptyState';
 import { OmError } from '../components/OmError';
 import { ReadableTheme } from '../components/ReadableTheme';
@@ -73,6 +74,9 @@ const ClusterDetails = ({
     limit: WINDOWED_RUN_LIMIT,
   });
   const inventoryServices = useOmInventoryServices();
+  const operations = useClusterOperations({
+    services: inventoryServices.data ?? [],
+  });
   const members = useMemo(
     () => memberInventory(cluster, inventoryById(inventoryServices.data ?? [])),
     [cluster, inventoryServices.data]
@@ -113,6 +117,8 @@ const ClusterDetails = ({
         cluster={cluster}
         clusters={clusters}
         metrics={metrics.data}
+        hasOperation={Boolean(operations.operationFor(cluster))}
+        operationItems={(close) => operations.menuItemsFor(cluster, close)}
       />
       <Stack gap={1}>
         <SnapshotBar envelope={snapshot} />
@@ -155,6 +161,7 @@ const ClusterDetails = ({
       />
       {replicaSetLike && <ClusterTrends cluster={cluster} />}
       <EventsTable events={events} />
+      {operations.dialogs}
     </Stack>
   );
 };

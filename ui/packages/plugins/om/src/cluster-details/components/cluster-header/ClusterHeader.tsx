@@ -26,7 +26,7 @@ import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import InsightsIcon from '@mui/icons-material/Insights';
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
-import { Chip } from '@percona/peak-ui';
+import { Chip, MenuButton } from '@percona/peak-ui';
 import { OmBreadcrumbs } from '../../../components/OmBreadcrumbs';
 import { CLUSTER_TYPE_LABEL } from '../../../constants';
 import { ClusterHealthBadge } from '../../../fleet-clusters-tab/components/cluster-health-badge';
@@ -92,10 +92,15 @@ export const ClusterHeader = ({
   cluster,
   clusters,
   metrics,
+  operationItems,
+  hasOperation,
 }: {
   cluster: OmClusterRow;
   clusters: OmClusterRow[];
   metrics?: ClusterMetrics;
+  /** Import/Release menu items for this cluster, rendered into the actions menu. */
+  operationItems?: (close: () => void) => ReactNode;
+  hasOperation?: boolean;
 }) => {
   const base = useOmBase();
   const replicaSet = singleReplicaSet(cluster);
@@ -121,15 +126,25 @@ export const ClusterHeader = ({
           </Typography>
           <ClusterHealthBadge health={cluster.health} />
         </Stack>
-        <Button
-          component={RouterLink}
-          to={clusterDashboardPath(cluster)}
-          variant="outlined"
-          startIcon={<InsightsIcon />}
+        <Stack
+          direction="row"
+          gap={1}
           sx={{ alignSelf: { xs: 'flex-start', md: 'center' } }}
         >
-          {Messages.header.dashboard}
-        </Button>
+          <Button
+            component={RouterLink}
+            to={clusterDashboardPath(cluster)}
+            variant="outlined"
+            startIcon={<InsightsIcon />}
+          >
+            {Messages.header.dashboard}
+          </Button>
+          {hasOperation && (
+            <MenuButton buttonText={Messages.header.clusterActions}>
+              {(handleClose: () => void) => operationItems?.(handleClose)}
+            </MenuButton>
+          )}
+        </Stack>
       </Stack>
       <Stack
         direction="row"

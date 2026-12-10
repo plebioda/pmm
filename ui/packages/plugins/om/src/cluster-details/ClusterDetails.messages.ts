@@ -41,6 +41,7 @@ export const Messages = {
     replicaSet: 'Replica set name',
     environment: 'Environment',
     dashboard: 'Monitoring dashboard',
+    clusterActions: 'Cluster actions',
   },
   connectionString: {
     label: 'Connection string',

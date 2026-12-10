@@ -69,6 +69,10 @@ vi.mock('../inventoryHooks', () => ({
   useOmInventoryRuns: () => ({ data: [], dataUpdatedAt: 0 }),
   useOmBootstrapRuns: () => ({ data: [] }),
 }));
+vi.mock('../operationHooks', async (importActual) => ({
+  ...(await importActual<typeof import('../operationHooks')>()),
+  useOmOperations: () => ({ data: [] }),
+}));
 
 const renderPage = () =>
   render(
@@ -1234,6 +1238,7 @@ describe('FleetClustersTab', () => {
         'Health',
         'Version',
         'Last seen',
+        'Actions',
       ]);
 
       showColumn('Max CPU');
