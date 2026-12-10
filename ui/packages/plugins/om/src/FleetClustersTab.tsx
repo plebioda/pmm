@@ -57,6 +57,9 @@ import { MemberState } from './components/MemberState';
 import { ServiceLink } from './components/ServiceLink';
 import { Duration, Percent } from './components/Metric';
 import { Age } from './components/Age';
+import { BackupBadge } from './components/BackupBadge';
+import { ClusterBackup } from './components/ClusterBackup';
+import { pbmByClusterId, useClusterPbmSummaries } from './pbmHooks';
 import {
   MultiSelectFilter,
   type FilterOption,
@@ -81,6 +84,7 @@ import type {
   OmClusterHealth,
   OmClusterRow,
   OmClusterType,
+  OmPbmSummary,
   OmProcessRole,
 } from './types';
 import { OmError } from './components/OmError';
@@ -255,7 +259,9 @@ const ClusterVersions = ({ cluster }: { cluster: OmClusterRow }) => {
   );
 };
 
-function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
+function useColumns(
+  pbmByCluster: Map<string, OmPbmSummary>
+): MRT_ColumnDef<OmClusterRow>[] {
   return useMemo(
     () => [
       {
@@ -305,6 +311,7 @@ function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
                 Managed
               </Typography>
             )}
+            <BackupBadge summary={pbmByCluster.get(original.id)} />
           </Stack>
         ),
       },
@@ -430,7 +437,7 @@ function useColumns(): MRT_ColumnDef<OmClusterRow>[] {
           ),
       },
     ],
-    []
+    [pbmByCluster]
   );
 }
 
@@ -782,7 +789,12 @@ const ClustersTable = ({ rows }: { rows: OmClusterRow[] }) => {
   // The whole fleet, not the matches: a group folded away stays folded while a
   // filter hides it and brings it back.
   const { expanded, onExpandedChange } = useGroupedExpansion(rows, grouping);
-  const columns = useColumns();
+  const { data: pbmSummaries } = useClusterPbmSummaries();
+  const pbmByCluster = useMemo(
+    () => pbmByClusterId(pbmSummaries),
+    [pbmSummaries]
+  );
+  const columns = useColumns(pbmByCluster);
   const table = useMaterialReactTable({
     ...tableProps,
     columns,
@@ -826,7 +838,12 @@ const ClustersTable = ({ rows }: { rows: OmClusterRow[] }) => {
     // refetches -- an index-based fallback would misattribute that state the moment
     // the row order shifted between polls.
     getRowId: (row) => row.id,
-    renderDetailPanel: ({ row }) => <ClusterServices cluster={row.original} />,
+    renderDetailPanel: ({ row }) => (
+      <>
+        <ClusterBackup summary={pbmByCluster.get(row.original.id)} />
+        <ClusterServices cluster={row.original} />
+      </>
+    ),
     renderEmptyRowsFallback: () => (
       <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
         No cluster matches the search and filters.

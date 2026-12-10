@@ -84,6 +84,9 @@ type Service struct {
 	// uninstallFactReader reads a member's live facts for ConfirmUninstallLivePlan; nil leaves the driver off.
 	uninstallFactReader factObservationReader
 
+	// pbmFactReader reads a cluster's and members' backup facts for ListClusterPbmSummaries; nil leaves the read off.
+	pbmFactReader factObservationReader
+
 	// tick overrides refreshInterval; only tests set it.
 	tick time.Duration
 
@@ -247,6 +250,7 @@ func (s *Service) WithOperationRunner(extensionsURL, token string) *Service {
 		checks, executors, requester, s,
 	).WithLeader(s.ha, "").WithVerifier(newImportVerifier(s.db, s.actions))
 	s.uninstallFactReader = newFactReader(client)
+	s.pbmFactReader = newFactReader(client)
 	return s
 }
 
