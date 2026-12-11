@@ -31,6 +31,7 @@ import {
   environmentLabel,
   filterBy,
 } from '../../FleetClustersTab.utils';
+import { ClusterBackupCell } from '../cluster-backup-cell';
 import { ClusterHealthCell } from '../cluster-health-cell';
 import { ClusterMembersCell } from '../cluster-members-cell';
 import { ClusterNameLink } from '../cluster-name-link';
@@ -104,6 +105,16 @@ export const CLUSTER_COLUMNS: MRT_ColumnDef<OmClusterRow>[] = [
       clusterHealthRank(a.getValue<OmClusterHealth>(columnId)) -
       clusterHealthRank(b.getValue<OmClusterHealth>(columnId)),
     Cell: ({ row: { original } }) => <ClusterHealthCell cluster={original} />,
+  },
+  {
+    // The managed cluster's backup posture; monitored clusters show nothing.
+    accessorFn: (row) => row.om_cluster_id ?? '',
+    id: 'backup',
+    header: columns.backup,
+    size: 120,
+    enableColumnFilter: false,
+    enableSorting: false,
+    Cell: ({ row: { original } }) => <ClusterBackupCell cluster={original} />,
   },
   {
     accessorFn: GROUP_VALUE.versions,

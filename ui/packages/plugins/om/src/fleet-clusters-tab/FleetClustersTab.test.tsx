@@ -55,6 +55,10 @@ vi.mock('../operationHooks', async (importActual) => ({
   ...(await importActual<typeof import('../operationHooks')>()),
   useOmOperations: () => ({ data: [] }),
 }));
+vi.mock('../pbmHooks', async (importActual) => ({
+  ...(await importActual<typeof import('../pbmHooks')>()),
+  useClusterPbmSummaries: () => ({ data: [] }),
+}));
 
 const renderPage = () =>
   render(
@@ -1164,6 +1168,7 @@ describe('FleetClustersTab', () => {
         'Members',
         'Environment',
         'Health',
+        'Backup',
         'Version',
         'Last seen',
         'Actions',

@@ -72,6 +72,7 @@ export const Messages = {
     cluster: 'Cluster name',
     type: 'Type',
     health: 'Health',
+    backup: 'Backup',
     members: 'Members',
     services: 'Services',
     process: 'Process',

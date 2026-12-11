@@ -39,16 +39,20 @@ import {
 import {
   FLEET_NOT_COLLECTED,
   OPERATIONS_DOC_URL,
+  PBM_STATE_OPTIONS,
+  pbmStateRank,
   PROCESS_ROLE_LABEL,
 } from './constants';
 import { SnapshotBar } from './components/SnapshotBar';
+import { BackupBadge } from './components/BackupBadge';
 import { StatusBadge } from './components/HealthBadge';
+import { pbmByClusterId, useClusterPbmSummaries } from './pbmHooks';
 import { MemberState } from './components/MemberState';
 import { ServiceLink } from './components/ServiceLink';
 import { Duration, Percent } from './components/Metric';
 import { Unavailable } from './components/Unavailable';
 import { useOmTopology } from './topologyHooks';
-import { serviceStatusRank, toServiceRows } from './topology';
+import { serviceStatusRank, toClusterRows, toServiceRows } from './topology';
 import { useOmInventoryServices } from './inventoryHooks';
 import {
   ageSeconds,
@@ -74,6 +78,8 @@ import {
 } from './useTableUrlState';
 import type {
   OmInventoryService,
+  OmPbmState,
+  OmPbmSummary,
   OmServiceInventoryRow,
   OmServiceStatus,
 } from './types';
@@ -185,7 +191,8 @@ const groupLabel = (row: MRT_Row<OmServiceInventoryRow>) => {
 
 /** Columns for the flat service table. Grouping keys lead, then identity, then load. */
 function useColumns(
-  estate: OmEstateStatus
+  estate: OmEstateStatus,
+  pbmByServiceCluster: Map<string, OmPbmSummary>
 ): MRT_ColumnDef<OmServiceInventoryRow>[] {
   return useMemo(
     () => [
@@ -251,6 +258,38 @@ function useColumns(
             notRunningAt={notRunningScanAt(original.inventory)}
           />
         ),
+      },
+      {
+        // The owning managed cluster's backup posture, the same on every member of a
+        // cluster (arbiters included); monitored clusters have none.
+        accessorFn: (row) => pbmByServiceCluster.get(row.cluster_id)?.state,
+        id: 'backup',
+        size: 150,
+        header: 'Backup',
+        sortUndefined: 'last',
+        filterVariant: 'multi-select',
+        filterSelectOptions: PBM_STATE_OPTIONS,
+        // Exact match on any picked state: the multi-select default matches substrings.
+        filterFn: (row, columnId, value) => {
+          const picked = Array.isArray(value) ? value : value ? [value] : [];
+          const state = row.getValue<OmPbmState | undefined>(columnId);
+          return (
+            picked.length === 0 ||
+            (state !== undefined && picked.includes(state))
+          );
+        },
+        // Worst first ascending, by rank rather than the state's spelling.
+        sortingFn: (a, b, columnId) =>
+          pbmStateRank(a.getValue<OmPbmState>(columnId)) -
+          pbmStateRank(b.getValue<OmPbmState>(columnId)),
+        Cell: ({ row: { original } }) => {
+          const summary = pbmByServiceCluster.get(original.cluster_id);
+          return summary ? (
+            <BackupBadge summary={summary} />
+          ) : (
+            <Unavailable reason="not_managed" />
+          );
+        },
       },
       {
         accessorKey: 'process_role',
@@ -474,7 +513,7 @@ function useColumns(
         visibleInShowHideMenu: false,
       },
     ],
-    [estate]
+    [estate, pbmByServiceCluster]
   );
 }
 
@@ -620,7 +659,23 @@ export const FleetServicesTab = () => {
     NO_GROUPING
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const columns = useColumns(estate);
+  const { data: pbmSummaries } = useClusterPbmSummaries();
+  // Keyed by the topology cluster id each service row carries, so every member of a
+  // managed cluster reads the same backup state without depending on its own scan.
+  const pbmByServiceCluster = useMemo(() => {
+    const byCluster = pbmByClusterId(pbmSummaries);
+    const byServiceCluster = new Map<string, OmPbmSummary>();
+    for (const cluster of toClusterRows(data)) {
+      const summary = cluster.om_cluster_id
+        ? byCluster.get(cluster.om_cluster_id)
+        : undefined;
+      if (summary) {
+        byServiceCluster.set(cluster.id, summary);
+      }
+    }
+    return byServiceCluster;
+  }, [data, pbmSummaries]);
+  const columns = useColumns(estate, pbmByServiceCluster);
   const joined = useMemo(
     () => joinServiceInventory(toServiceRows(data), inventory),
     [data, inventory]
