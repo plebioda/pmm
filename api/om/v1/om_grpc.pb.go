@@ -8,6 +8,7 @@ package omv1
 
 import (
 	context "context"
+
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
@@ -730,120 +731,159 @@ type UnimplementedOmServiceServer struct{}
 func (UnimplementedOmServiceServer) GetTopology(context.Context, *GetTopologyRequest) (*GetTopologyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTopology not implemented")
 }
+
 func (UnimplementedOmServiceServer) ListTopologyRuns(context.Context, *ListTopologyRunsRequest) (*ListTopologyRunsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTopologyRuns not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetTopologyRun(context.Context, *GetTopologyRunRequest) (*GetTopologyRunResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTopologyRun not implemented")
 }
+
 func (UnimplementedOmServiceServer) TriggerTopologyCollection(context.Context, *TriggerTopologyCollectionRequest) (*TriggerTopologyCollectionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerTopologyCollection not implemented")
 }
+
 func (UnimplementedOmServiceServer) ListInventoryHosts(context.Context, *ListInventoryHostsRequest) (*ListInventoryHostsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListInventoryHosts not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetInventoryHost(context.Context, *GetInventoryHostRequest) (*GetInventoryHostResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInventoryHost not implemented")
 }
+
 func (UnimplementedOmServiceServer) DeleteInventoryHost(context.Context, *DeleteInventoryHostRequest) (*DeleteInventoryHostResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteInventoryHost not implemented")
 }
+
 func (UnimplementedOmServiceServer) ListInventoryServices(context.Context, *ListInventoryServicesRequest) (*ListInventoryServicesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListInventoryServices not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetInventoryService(context.Context, *GetInventoryServiceRequest) (*GetInventoryServiceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInventoryService not implemented")
 }
+
 func (UnimplementedOmServiceServer) DeleteInventoryService(context.Context, *DeleteInventoryServiceRequest) (*DeleteInventoryServiceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteInventoryService not implemented")
 }
+
 func (UnimplementedOmServiceServer) ListInventoryRuns(context.Context, *ListInventoryRunsRequest) (*ListInventoryRunsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListInventoryRuns not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetInventoryRun(context.Context, *GetInventoryRunRequest) (*GetInventoryRunResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInventoryRun not implemented")
 }
+
 func (UnimplementedOmServiceServer) TriggerInventoryRefresh(context.Context, *TriggerInventoryRefreshRequest) (*TriggerInventoryRefreshResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerInventoryRefresh not implemented")
 }
+
 func (UnimplementedOmServiceServer) TriggerHostBootstrap(context.Context, *TriggerHostBootstrapRequest) (*TriggerHostBootstrapResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerHostBootstrap not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetBootstrapRun(context.Context, *GetBootstrapRunRequest) (*GetBootstrapRunResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBootstrapRun not implemented")
 }
+
 func (UnimplementedOmServiceServer) ListBootstrapRuns(context.Context, *ListBootstrapRunsRequest) (*ListBootstrapRunsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListBootstrapRuns not implemented")
 }
+
 func (UnimplementedOmServiceServer) CancelBootstrapRun(context.Context, *CancelBootstrapRunRequest) (*CancelBootstrapRunResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelBootstrapRun not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetInventoryConfig(context.Context, *GetInventoryConfigRequest) (*GetInventoryConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInventoryConfig not implemented")
 }
+
 func (UnimplementedOmServiceServer) UpdateInventoryConfig(context.Context, *UpdateInventoryConfigRequest) (*UpdateInventoryConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateInventoryConfig not implemented")
 }
+
 func (UnimplementedOmServiceServer) DeleteInventoryConfigOverride(context.Context, *DeleteInventoryConfigOverrideRequest) (*DeleteInventoryConfigOverrideResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteInventoryConfigOverride not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetSettings(context.Context, *GetSettingsRequest) (*GetSettingsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSettings not implemented")
 }
+
 func (UnimplementedOmServiceServer) UpdateSettings(context.Context, *UpdateSettingsRequest) (*UpdateSettingsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateSettings not implemented")
 }
+
 func (UnimplementedOmServiceServer) DeleteSettingOverride(context.Context, *DeleteSettingOverrideRequest) (*DeleteSettingOverrideResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteSettingOverride not implemented")
 }
+
 func (UnimplementedOmServiceServer) ListProjects(context.Context, *ListProjectsRequest) (*ListProjectsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListProjects not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetProject(context.Context, *GetProjectRequest) (*GetProjectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetProject not implemented")
 }
+
 func (UnimplementedOmServiceServer) CreateProject(context.Context, *CreateProjectRequest) (*CreateProjectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateProject not implemented")
 }
+
 func (UnimplementedOmServiceServer) UpdateProject(context.Context, *UpdateProjectRequest) (*UpdateProjectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateProject not implemented")
 }
+
 func (UnimplementedOmServiceServer) DeleteProject(context.Context, *DeleteProjectRequest) (*DeleteProjectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteProject not implemented")
 }
+
 func (UnimplementedOmServiceServer) ListOperations(context.Context, *ListOperationsRequest) (*ListOperationsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListOperations not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetOperation(context.Context, *GetOperationRequest) (*GetOperationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetOperation not implemented")
 }
+
 func (UnimplementedOmServiceServer) ConfirmOperation(context.Context, *ConfirmOperationRequest) (*ConfirmOperationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfirmOperation not implemented")
 }
+
 func (UnimplementedOmServiceServer) CancelOperation(context.Context, *CancelOperationRequest) (*CancelOperationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelOperation not implemented")
 }
+
 func (UnimplementedOmServiceServer) ResumeOperation(context.Context, *ResumeOperationRequest) (*ResumeOperationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResumeOperation not implemented")
 }
+
 func (UnimplementedOmServiceServer) AbandonOperation(context.Context, *AbandonOperationRequest) (*AbandonOperationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method AbandonOperation not implemented")
 }
+
 func (UnimplementedOmServiceServer) TriggerUninstall(context.Context, *TriggerUninstallRequest) (*TriggerUninstallResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerUninstall not implemented")
 }
+
 func (UnimplementedOmServiceServer) ConfirmUninstallLivePlan(context.Context, *ConfirmUninstallLivePlanRequest) (*ConfirmUninstallLivePlanResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfirmUninstallLivePlan not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetUninstallReport(context.Context, *GetUninstallReportRequest) (*GetUninstallReportResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetUninstallReport not implemented")
 }
+
 func (UnimplementedOmServiceServer) GetImportReport(context.Context, *GetImportReportRequest) (*GetImportReportResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetImportReport not implemented")
 }
+
 func (UnimplementedOmServiceServer) TriggerImport(context.Context, *TriggerImportRequest) (*TriggerImportResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerImport not implemented")
 }
+
 func (UnimplementedOmServiceServer) TriggerRelease(context.Context, *TriggerReleaseRequest) (*TriggerReleaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TriggerRelease not implemented")
 }

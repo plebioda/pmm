@@ -1501,6 +1501,10 @@ func inventoryServiceToProto(service extensionsService, serviceClusters map[stri
 		out.ClusterOrigin = &origin
 		out.ClusterKind = &kind
 		out.ClusterStatus = &status
+		if cluster.ProjectID != "" {
+			projectID := cluster.ProjectID
+			out.ProjectId = &projectID
+		}
 	}
 	return out
 }
