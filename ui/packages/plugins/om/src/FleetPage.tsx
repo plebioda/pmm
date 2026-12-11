@@ -38,6 +38,9 @@ import { FleetServicesTab } from './FleetServicesTab';
 /** The tabs, and the query-parameter values that address them. */
 const TABS = ['clusters', 'services'] as const;
 
+// A non-empty "All projects" value, because MUI's Select reads an empty string as no selection.
+const ALL_PROJECTS = 'all';
+
 type TabId = (typeof TABS)[number];
 
 /**
@@ -130,10 +133,16 @@ export const FleetPage = () => {
                   <Select
                     labelId="om-fleet-project"
                     label="Project"
-                    value={selectedProjectId}
-                    onChange={(event) => setProject(event.target.value)}
+                    value={selectedProjectId || ALL_PROJECTS}
+                    onChange={(event) =>
+                      setProject(
+                        event.target.value === ALL_PROJECTS
+                          ? ''
+                          : event.target.value
+                      )
+                    }
                   >
-                    <MenuItem value="">All projects</MenuItem>
+                    <MenuItem value={ALL_PROJECTS}>All projects</MenuItem>
                     {projectOptions.map((project) => (
                       <MenuItem key={project.id} value={project.id}>
                         {project.name}
