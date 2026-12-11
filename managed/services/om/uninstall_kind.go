@@ -121,13 +121,14 @@ func uninstallConfirmPhrase(op *models.OmOperation) string {
 // (removal supersedes it), requires a server-validated confirm phrase, and resumes a failed run.
 func UninstallKind() OperationKind {
 	return OperationKind{
-		Kind:          uninstallKind,
-		Resumable:     true,
-		Deadline:      uninstallDeadline,
-		Attention:     AttentionPolicy{ExemptAll: true},
-		AuthMethods:   []string{"admin"},
-		ConfirmsFor:   func(models.OmOperationTrigger) bool { return true },
-		ConfirmPhrase: uninstallConfirmPhrase,
+		Kind:                uninstallKind,
+		Resumable:           true,
+		ContributesTeardown: true,
+		Deadline:            uninstallDeadline,
+		Attention:           AttentionPolicy{ExemptAll: true},
+		AuthMethods:         []string{"admin"},
+		ConfirmsFor:         func(models.OmOperationTrigger) bool { return true },
+		ConfirmPhrase:       uninstallConfirmPhrase,
 		LockSet: func(op *models.OmOperation) []LockResource {
 			params := uninstallParamsOf(op)
 			resources := make([]LockResource, 0, len(params.Members)+1)

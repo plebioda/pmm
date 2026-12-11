@@ -67,6 +67,9 @@ type Service struct {
 	// operationRegistry holds the known operation kinds; empty this epic, populated by features.
 	operationRegistry *OperationRegistry
 
+	// contributorRegistry holds the cross-feature operation contributors; empty this epic, populated by features.
+	contributorRegistry *ContributorRegistry
+
 	// checks re-reads readiness under the start-gate lock at confirm time; nil until the driver is wired.
 	checks CheckProvider
 
@@ -126,12 +129,13 @@ type Service struct {
 // New returns a new OM service.
 func New(db *reform.DB, vmClient victoriaMetricsClient, ha haChecker, l *logrus.Entry) *Service {
 	return &Service{
-		db:                db,
-		vmClient:          vmClient,
-		ha:                ha,
-		l:                 l,
-		settingsRegistry:  models.NewOmSettingsRegistry(),
-		operationRegistry: NewOperationRegistry(),
+		db:                  db,
+		vmClient:            vmClient,
+		ha:                  ha,
+		l:                   l,
+		settingsRegistry:    models.NewOmSettingsRegistry(),
+		operationRegistry:   NewOperationRegistry(),
+		contributorRegistry: NewContributorRegistry(),
 	}
 }
 
@@ -144,6 +148,12 @@ func (s *Service) WithSettingsRegistry(reg *models.OmSettingsRegistry) *Service 
 // WithOperationRegistry sets the operation-kind registry, letting features register their kinds.
 func (s *Service) WithOperationRegistry(reg *OperationRegistry) *Service {
 	s.operationRegistry = reg
+	return s
+}
+
+// WithContributorRegistry sets the cross-feature contributor registry, letting features register contributors.
+func (s *Service) WithContributorRegistry(reg *ContributorRegistry) *Service {
+	s.contributorRegistry = reg
 	return s
 }
 
@@ -248,7 +258,7 @@ func (s *Service) WithOperationRunner(extensionsURL, token string) *Service {
 	s.operationRunner = NewRunner(
 		s.db, l, s.operationRegistry,
 		checks, executors, requester, s,
-	).WithLeader(s.ha, "").WithVerifier(newImportVerifier(s.db, s.actions))
+	).WithLeader(s.ha, "").WithVerifier(newImportVerifier(s.db, s.actions)).WithContributors(s.contributorRegistry)
 	s.uninstallFactReader = newFactReader(client)
 	s.pbmFactReader = newFactReader(client)
 	return s

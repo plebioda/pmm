@@ -41,18 +41,19 @@ const reasonOperationTimedOut = "operation_timed_out"
 // Runner renews the leader lease each tick and drives every checking and running operation one phase,
 // letting the version and epoch fences, not the loop, keep a deposed leader from acting.
 type Runner struct {
-	db        *reform.DB
-	l         *logrus.Entry
-	registry  *OperationRegistry
-	checks    CheckProvider
-	executors StepExecutorProvider
-	scans     ScanRequester
-	effects   OperationEffects
-	verifier  VerifyProvider
-	ha        haChecker
-	who       string
-	interval  time.Duration
-	leaseTTL  time.Duration
+	db           *reform.DB
+	l            *logrus.Entry
+	registry     *OperationRegistry
+	contributors *ContributorRegistry
+	checks       CheckProvider
+	executors    StepExecutorProvider
+	scans        ScanRequester
+	effects      OperationEffects
+	verifier     VerifyProvider
+	ha           haChecker
+	who          string
+	interval     time.Duration
+	leaseTTL     time.Duration
 }
 
 // NewRunner builds a Runner that drives operations on a default two-second tick under a thirty-second
@@ -82,6 +83,13 @@ func (r *Runner) WithLeader(ha haChecker, who string) *Runner {
 	if who != "" {
 		r.who = who
 	}
+	return r
+}
+
+// WithContributors attaches the cross-feature contributor registry the Service holds, so a kind that
+// opts into a contributor phase reaches it; without one the contributor phases are no-ops.
+func (r *Runner) WithContributors(reg *ContributorRegistry) *Runner {
+	r.contributors = reg
 	return r
 }
 
@@ -129,6 +137,7 @@ func (r *Runner) Tick(ctx context.Context) {
 	r.driveChecking(ctx)
 	r.driveRunning(ctx, epoch)
 	r.driveCancelling(ctx, epoch)
+	r.driveFollowOnChildren(ctx, epoch)
 }
 
 // failExpired fails every checking or running operation past its deadline and reclaims every expired
@@ -250,12 +259,25 @@ func (r *Runner) driveOneRunning(ctx context.Context, op *models.OmOperation, ep
 		log.Warnf("operation kind '%s' is not registered; skipping", op.Kind)
 		return
 	}
+	kind.contributors = r.contributors
+	if kind.ParentMode == ParentModeContainer {
+		_, err := deriveContainerParent(ctx, r.db, op, kind, r.registry, epoch)
+		if err != nil {
+			log.WithError(err).Warn("failed to derive container parent status")
+		}
+		return
+	}
 	executor, err := r.executors.Executor(op, kind)
 	if err != nil {
 		log.WithError(err).Warn("failed to resolve step executor")
 		return
 	}
-	budget := len(kind.Steps(op)) + 1
+	plans, err := effectiveSteps(ctx, kind, op)
+	if err != nil {
+		log.WithError(err).Warn("failed to plan operation steps")
+		return
+	}
+	budget := len(plans) + 1
 	for range budget {
 		if ctx.Err() != nil {
 			return
@@ -299,6 +321,7 @@ func (r *Runner) driveOneCancelling(ctx context.Context, op *models.OmOperation,
 		log.Warnf("operation kind '%s' is not registered; skipping", op.Kind)
 		return
 	}
+	kind.contributors = r.contributors
 	err := r.reprobeInFlightSteps(ctx, op, kind, epoch)
 	if err != nil {
 		log.WithError(err).Warn("failed to re-probe a cancelling operation's steps")
@@ -310,6 +333,53 @@ func (r *Runner) driveOneCancelling(ctx context.Context, op *models.OmOperation,
 		return
 	}
 	log.WithField("outcome", string(outcome)).Debug("drove cancelling operation")
+}
+
+// driveFollowOnChildren advances each queued follow-on child: it starts one whose parent has succeeded
+// and released its locks, and cancels one whose parent ended without success.
+func (r *Runner) driveFollowOnChildren(ctx context.Context, epoch int64) {
+	rows, err := r.db.WithContext(ctx).SelectAllFrom(models.OmOperationTable,
+		"WHERE status = 'queued' AND parent_operation_id IS NOT NULL ORDER BY created_at")
+	if err != nil {
+		r.l.WithError(err).Warn("failed to list follow-on children")
+		return
+	}
+	for _, row := range rows {
+		if ctx.Err() != nil {
+			return
+		}
+		child := row.(*models.OmOperation) //nolint:forcetypeassert
+		err = r.driveOneFollowOnChild(ctx, child, epoch)
+		if err != nil {
+			r.l.WithField("operation_id", child.ID).WithError(err).Warn("failed to drive a follow-on child")
+		}
+	}
+}
+
+// driveOneFollowOnChild starts or cancels one queued follow-on child from its parent's terminal outcome,
+// leaving it queued while the parent is still running or holds its locks.
+func (r *Runner) driveOneFollowOnChild(ctx context.Context, child *models.OmOperation, epoch int64) error {
+	parent, err := r.db.FindByPrimaryKeyFrom(models.OmOperationTable, *child.ParentOperationID)
+	if err != nil {
+		return err
+	}
+	switch parent.(*models.OmOperation).Status { //nolint:forcetypeassert
+	case models.OmOperationSucceeded:
+		released, err := parentReleasedLocks(r.db.Querier, *child.ParentOperationID)
+		if err != nil || !released {
+			return err
+		}
+		kind, ok := r.registry.Kind(child.Kind)
+		if !ok {
+			return nil
+		}
+		return startFollowOnChild(ctx, r.db, child, kind, epoch)
+	case models.OmOperationFailed, models.OmOperationRolledBack,
+		models.OmOperationCancelled, models.OmOperationAbandoned:
+		return cancelFollowOnChild(ctx, r.db, child, epoch)
+	default:
+		return nil
+	}
 }
 
 // reprobeInFlightSteps re-probes an operation's in-flight steps so a step left dispatching after an
@@ -324,7 +394,11 @@ func (r *Runner) reprobeInFlightSteps(ctx context.Context, op *models.OmOperatio
 		return err
 	}
 	pending := nonTerminalStepByPlan(steps)
-	for _, plan := range kind.Steps(op) {
+	plans, err := effectiveSteps(ctx, kind, op)
+	if err != nil {
+		return err
+	}
+	for _, plan := range plans {
 		step, ok := pending[plan.stepKey()]
 		if !ok {
 			continue

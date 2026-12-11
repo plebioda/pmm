@@ -83,11 +83,12 @@ func installParamsOf(op *models.OmOperation) installParams {
 // run, exempt from attention as it creates a fresh cluster; its steps and hooks come in later phases.
 func InstallKind() OperationKind {
 	return OperationKind{
-		Kind:        installKind,
-		ClusterLess: true,
-		Resumable:   true,
-		Deadline:    installDeadline,
-		Attention:   AttentionPolicy{ExemptAll: true},
+		Kind:               installKind,
+		ClusterLess:        true,
+		Resumable:          true,
+		ContributesManaged: true,
+		Deadline:           installDeadline,
+		Attention:          AttentionPolicy{ExemptAll: true},
 		LockSet: func(op *models.OmOperation) []LockResource {
 			params := installParamsOf(op)
 			resources := make([]LockResource, 0, len(params.NodeIDs))

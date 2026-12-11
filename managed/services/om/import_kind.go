@@ -116,13 +116,14 @@ func importParamsOf(op *models.OmOperation) importParams {
 // resumable, and locking the preallocated member rows its sealed plan carries.
 func ImportKind() OperationKind {
 	return OperationKind{
-		Kind:        importKind,
-		ClusterLess: true,
-		Resumable:   true,
-		Deadline:    importDeadline,
-		Attention:   AttentionPolicy{ExemptAll: true},
-		AuthMethods: []string{"admin"},
-		ConfirmsFor: func(models.OmOperationTrigger) bool { return true },
+		Kind:               importKind,
+		ClusterLess:        true,
+		Resumable:          true,
+		ContributesManaged: true,
+		Deadline:           importDeadline,
+		Attention:          AttentionPolicy{ExemptAll: true},
+		AuthMethods:        []string{"admin"},
+		ConfirmsFor:        func(models.OmOperationTrigger) bool { return true },
 		LockSet: func(op *models.OmOperation) []LockResource {
 			params := importParamsOf(op)
 			resources := make([]LockResource, 0, len(params.Members))

@@ -89,7 +89,10 @@ func driveRunning(ctx context.Context, db *reform.DB, operationID string, kind O
 	if err != nil {
 		return "", err
 	}
-	plans := kind.Steps(op)
+	plans, err := effectiveSteps(ctx, kind, op)
+	if err != nil {
+		return "", err
+	}
 	err = ensureDistinctStepKeys(kind.Kind, plans)
 	if err != nil {
 		return "", err
@@ -336,6 +339,10 @@ func finalizeSucceeded(ctx context.Context, db *reform.DB, op *models.OmOperatio
 			if err != nil {
 				return err
 			}
+		}
+		err = contributorSuccess(ctx, tx, kind, op)
+		if err != nil {
+			return err
 		}
 		return finalizeTerminal(tx.Querier, op.ID)
 	})

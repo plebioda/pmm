@@ -104,6 +104,10 @@ func checkAttentionGate(q *reform.Querier, policy AttentionPolicy, clusterID str
 
 // blocksKind decides whether one active attention row blocks a kind under its policy.
 func blocksKind(policy AttentionPolicy, block AttentionBlock, clusterID string) bool {
+	// A contributor-failure warning never blocks: the cluster is kept and only flagged.
+	if block.Reason == AttentionContributorFailed {
+		return false
+	}
 	if policy.Exempt(block.Reason) {
 		return false
 	}

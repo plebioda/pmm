@@ -84,6 +84,16 @@ func TestAttentionGatePerReasonExempt(t *testing.T) {
 	assert.Equal(t, AttentionOperationFailed, block.Reason)
 }
 
+func TestAttentionGateContributorFailedNeverBlocks(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	raiseAttention(t, db.Querier, clusterID, AttentionContributorFailed, "backup")
+
+	_, blocked, err := checkAttentionGate(db.Querier, AttentionPolicy{}, clusterID, nil)
+	require.NoError(t, err)
+	assert.False(t, blocked, "a contributor-failure warning never blocks, even under the default block-any policy")
+}
+
 func TestClusterUnderMaintenance(t *testing.T) {
 	db := lockTestDB(t)
 	clusterID := lockCluster(t, db.Querier)

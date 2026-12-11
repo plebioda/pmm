@@ -107,7 +107,12 @@ func (s *Service) CancelOperation(ctx context.Context, req *omv1.CancelOperation
 	if err != nil {
 		return nil, err
 	}
-	moved, err := cancelOperation(ctx, s.db, op, req.GetVersion(), operationPrincipal, kind)
+	var moved bool
+	if kind.ParentMode == ParentModeContainer {
+		moved, err = cancelContainer(ctx, s.db, op, req.GetVersion(), operationPrincipal, kind, s.operationRegistry)
+	} else {
+		moved, err = cancelOperation(ctx, s.db, op, req.GetVersion(), operationPrincipal, kind)
+	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

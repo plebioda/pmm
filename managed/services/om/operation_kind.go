@@ -81,6 +81,18 @@ type OperationKind struct {
 	OnSucceeded             OperationHook
 	OnTerminal              OperationHook
 	AfterSucceeded          OperationAftermath
+
+	// ParentMode is how a parent kind derives its status and drives its children; the zero value is Owning.
+	ParentMode ParentMode
+	// ContributesManaged runs the contributor OnManaged phase in this kind's success transaction.
+	ContributesManaged bool
+	// ContributesTeardown prepends contributor teardown steps to this kind's catalogue.
+	ContributesTeardown bool
+	// ContributesReleased runs the contributor OnReleased phase in this kind's success transaction.
+	ContributesReleased bool
+
+	// contributors is injected by the driver so the contributor phases reach the registry the Service holds.
+	contributors *ContributorRegistry
 }
 
 // Confirms reports whether an operation of this kind confirms before running for a trigger.

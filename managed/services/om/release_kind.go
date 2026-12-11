@@ -72,12 +72,14 @@ func releaseParamsOf(op *models.OmOperation) releaseParams {
 // before anything is removed, resumes a failed run, and needs no scan (its report is PMM's own records).
 func ReleaseKind() OperationKind {
 	return OperationKind{
-		Kind:        releaseKind,
-		Resumable:   true,
-		Deadline:    releaseDeadline,
-		Attention:   AttentionPolicy{ExemptAll: true},
-		AuthMethods: []string{"admin"},
-		ConfirmsFor: func(models.OmOperationTrigger) bool { return true },
+		Kind:                releaseKind,
+		Resumable:           true,
+		ContributesTeardown: true,
+		ContributesReleased: true,
+		Deadline:            releaseDeadline,
+		Attention:           AttentionPolicy{ExemptAll: true},
+		AuthMethods:         []string{"admin"},
+		ConfirmsFor:         func(models.OmOperationTrigger) bool { return true },
 		LockSet: func(op *models.OmOperation) []LockResource {
 			params := releaseParamsOf(op)
 			resources := make([]LockResource, 0, len(params.Members)+1)
