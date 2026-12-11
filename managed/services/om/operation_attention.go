@@ -16,6 +16,9 @@
 package om
 
 import (
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -29,7 +32,40 @@ const (
 	AttentionIdentityMismatch   = "identity_mismatch"
 	AttentionOperationFailed    = "operation_failed"
 	AttentionCredentialsInvalid = "credentials_invalid"
+	AttentionMaintenance        = "maintenance"
+	AttentionContributorFailed  = "contributor_failed"
 )
+
+// maintenanceDetail is the maintenance attention row's detail payload, naming the human reason and the
+// operation that holds the cluster under maintenance.
+type maintenanceDetail struct {
+	Reason      string `json:"reason"`
+	OperationID string `json:"operation_id"`
+}
+
+// clusterUnderMaintenance reads a cluster's active maintenance row, returning its human reason, holding
+// operation, and whether one is present; no consumer sets the row this epic.
+func clusterUnderMaintenance(q *reform.Querier, clusterID string) (string, string, bool, error) {
+	var detail []byte
+	err := q.QueryRow(
+		"SELECT detail FROM om_attention WHERE cluster_id = $1 AND reason = $2 AND resolved_at IS NULL "+
+			"ORDER BY observed_at DESC LIMIT 1",
+		clusterID, AttentionMaintenance).Scan(&detail)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("failed to read maintenance attention: %w", err)
+	}
+	parsed := maintenanceDetail{}
+	if len(detail) > 0 {
+		err = json.Unmarshal(detail, &parsed)
+		if err != nil {
+			return "", "", false, fmt.Errorf("failed to parse maintenance detail: %w", err)
+		}
+	}
+	return parsed.Reason, parsed.OperationID, true, nil
+}
 
 // AttentionBlock names the active attention row that blocks a kind from entering running.
 type AttentionBlock struct {

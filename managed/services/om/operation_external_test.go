@@ -64,6 +64,42 @@ func TestExternalHoldIdempotentAndRelease(t *testing.T) {
 	})
 }
 
+func TestRunnerReapsExpiredExternalHold(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	resources := []LockResource{{Kind: "cluster", ID: clusterID, Mode: models.OmLockShared}}
+
+	opID, err := AcquireExternalHold(db.Querier, "dead-job", "backup", clusterID, resources, time.Now().Add(-time.Minute))
+	require.NoError(t, err)
+	require.Equal(t, 1, heldLocks(t, db, opID))
+
+	r := newTestRunner(t, db, runnerRegistry(t), fakeCheckProvider{}, fakeExecutorProvider{result: StepResultOk})
+	r.Tick(t.Context())
+
+	var status string
+	require.NoError(t, db.QueryRow("SELECT status FROM om_operations WHERE id = $1", opID).Scan(&status))
+	assert.Equal(t, string(models.OmOperationCancelled), status, "an expired hold is reaped")
+	assert.Equal(t, 0, heldLocks(t, db, opID), "the reaped hold's locks are released")
+}
+
+func TestRunnerKeepsHeartbeatedExternalHold(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	resources := []LockResource{{Kind: "cluster", ID: clusterID, Mode: models.OmLockShared}}
+
+	opID, err := AcquireExternalHold(db.Querier, "live-job", "backup", clusterID, resources, time.Now().Add(-time.Minute))
+	require.NoError(t, err)
+	require.NoError(t, HeartbeatExternalHold(db.Querier, "live-job", time.Now().Add(time.Minute)))
+
+	r := newTestRunner(t, db, runnerRegistry(t), fakeCheckProvider{}, fakeExecutorProvider{result: StepResultOk})
+	r.Tick(t.Context())
+
+	var status string
+	require.NoError(t, db.QueryRow("SELECT status FROM om_operations WHERE id = $1", opID).Scan(&status))
+	assert.Equal(t, string(models.OmOperationExternal), status, "a heartbeated hold survives the reaper")
+	assert.Equal(t, 1, heldLocks(t, db, opID))
+}
+
 func TestExternalHoldConflict(t *testing.T) {
 	db := lockTestDB(t)
 	clusterID := lockCluster(t, db.Querier)

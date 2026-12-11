@@ -71,6 +71,26 @@ func HeartbeatExternalHold(q *reform.Querier, jobID string, deadline time.Time) 
 	return nil
 }
 
+// reapExpiredExternalHold reclaims an expired external hold under the epoch fence: it finalises the hold
+// and releases its locks only when the deadline is still past, so a hold a live writer heartbeated survives.
+func reapExpiredExternalHold(q *reform.Querier, operationID string, epoch int64) error {
+	res, err := q.Exec(
+		"UPDATE om_operations SET status = 'cancelled', version = version + 1, finished_at = now() "+
+			"WHERE id = $1 AND status = 'external' AND deadline_at < now() AND EXISTS (SELECT 1 FROM om_leader_lease WHERE epoch = $2)",
+		operationID, epoch)
+	if err != nil {
+		return fmt.Errorf("failed to reap external hold: %w", err)
+	}
+	reaped, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if reaped == 0 {
+		return nil
+	}
+	return releaseLocks(q, operationID)
+}
+
 // ReleaseExternalHold drops a hold's locks and finalises its operation; it is a no-op once released.
 func ReleaseExternalHold(q *reform.Querier, jobID string) error {
 	operationID := externalOpID(jobID)

@@ -84,6 +84,34 @@ func TestAttentionGatePerReasonExempt(t *testing.T) {
 	assert.Equal(t, AttentionOperationFailed, block.Reason)
 }
 
+func TestClusterUnderMaintenance(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+
+	reason, operationID, ok, err := clusterUnderMaintenance(db.Querier, clusterID)
+	require.NoError(t, err)
+	assert.False(t, ok, "a cluster under no maintenance returns ok false")
+	assert.Empty(t, reason)
+	assert.Empty(t, operationID)
+
+	var raised bool
+	require.NoError(t, db.QueryRow(
+		"SELECT om_attention_upsert($1::uuid, $2, 'cluster', $1::uuid, '', $3::jsonb, '{}'::jsonb, now())",
+		clusterID, AttentionMaintenance, `{"reason":"restore in progress","operation_id":"op-77"}`).Scan(&raised))
+	require.True(t, raised)
+
+	reason, operationID, ok, err = clusterUnderMaintenance(db.Querier, clusterID)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "restore in progress", reason)
+	assert.Equal(t, "op-77", operationID)
+
+	clearAttention(t, db.Querier, clusterID, AttentionMaintenance, "")
+	_, _, ok, err = clusterUnderMaintenance(db.Querier, clusterID)
+	require.NoError(t, err)
+	assert.False(t, ok, "a resolved maintenance row no longer counts")
+}
+
 func TestAttentionGateDeclaredPaths(t *testing.T) {
 	db := lockTestDB(t)
 	clusterID := lockCluster(t, db.Querier)

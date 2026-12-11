@@ -131,11 +131,11 @@ func (r *Runner) Tick(ctx context.Context) {
 	r.driveCancelling(ctx, epoch)
 }
 
-// failExpired fails every checking or running operation past its deadline, so a kind's deadline is
-// enforced and a stuck operation reaches a terminal state instead of checking or running forever.
+// failExpired fails every checking or running operation past its deadline and reclaims every expired
+// external hold, so a kind's deadline is enforced and a dead writer's leaked locks are released.
 func (r *Runner) failExpired(ctx context.Context, epoch int64) {
 	rows, err := r.db.WithContext(ctx).SelectAllFrom(models.OmOperationTable,
-		"WHERE status IN ('checking', 'running') AND deadline_at IS NOT NULL AND deadline_at < now() ORDER BY created_at")
+		"WHERE status IN ('checking', 'running', 'external') AND deadline_at IS NOT NULL AND deadline_at < now() ORDER BY created_at")
 	if err != nil {
 		r.l.WithError(err).Warn("failed to list operations past their deadline")
 		return
@@ -152,8 +152,8 @@ func (r *Runner) failExpired(ctx context.Context, epoch int64) {
 	}
 }
 
-// failOneExpired times out one operation: a checking operation fails like a blocking rule, and a
-// running operation fails like a failed step, keeping its locks and raising attention on its cluster.
+// failOneExpired times out one operation: a checking operation fails like a blocking rule, a running
+// operation fails like a failed step keeping its locks, and an expired external hold is reclaimed.
 func (r *Runner) failOneExpired(ctx context.Context, op *models.OmOperation, epoch int64) error {
 	switch op.Status {
 	case models.OmOperationChecking:
@@ -169,6 +169,10 @@ func (r *Runner) failOneExpired(ctx context.Context, op *models.OmOperation, epo
 					"WHERE id = $2 AND status = 'running' AND EXISTS (SELECT 1 FROM om_leader_lease WHERE epoch = $3)",
 				reasonOperationTimedOut, op.ID, epoch)
 			return err
+		})
+	case models.OmOperationExternal:
+		return r.db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
+			return reapExpiredExternalHold(tx.Querier, op.ID, epoch)
 		})
 	default:
 		return nil
