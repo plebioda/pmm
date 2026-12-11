@@ -132,7 +132,7 @@ export function useClusterOperations({
             close();
           }}
         >
-          Import {operation.replicaSetName ?? 'cluster'}
+          Start managing
         </MenuItem>,
       ];
     }
