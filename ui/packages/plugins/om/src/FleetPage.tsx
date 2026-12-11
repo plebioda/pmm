@@ -15,6 +15,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -85,27 +86,13 @@ export const FleetPage = () => {
   const projectOptions = projects.data ?? [];
   const defaultProjectId =
     projectOptions.find((project) => project.is_default)?.id ?? '';
-  const requestedProject = params.get('project');
-  // Empty means "All projects": the list shows every cluster and Install/Import seed the default project.
-  const selectedProjectId =
-    requestedProject &&
-    projectOptions.some((project) => project.id === requestedProject)
-      ? requestedProject
-      : '';
+  // In component state, not the URL, whose change made the PMM shell re-render its navigation.
+  // Empty is "All projects": every cluster, with Install/Import seeding the default project.
+  const [selectedProjectId, setSelectedProjectId] = useState('');
   const seedProjectId = selectedProjectId || defaultProjectId;
   const installPath = `${base}/${OM_ROUTE_INSTALL}${
     seedProjectId ? `?project=${seedProjectId}` : ''
   }`;
-
-  const setProject = (id: string) => {
-    const next = new URLSearchParams(params);
-    if (id) {
-      next.set('project', id);
-    } else {
-      next.delete('project');
-    }
-    setParams(next, { replace: true });
-  };
 
   const subtitle = (
     <Typography variant="body2" color="text.secondary">
@@ -135,7 +122,7 @@ export const FleetPage = () => {
                     label="Project"
                     value={selectedProjectId || ALL_PROJECTS}
                     onChange={(event) =>
-                      setProject(
+                      setSelectedProjectId(
                         event.target.value === ALL_PROJECTS
                           ? ''
                           : event.target.value
