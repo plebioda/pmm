@@ -325,10 +325,13 @@ export const BootstrapPage = () => {
       toHostRows(hostsQuery.data).filter((host) => pickedIds.has(host.node_id)),
     [hostsQuery.data, pickedIds]
   );
-  const installableHosts = useMemo(
+  // Every node the picker lists, so it can show why one cannot take an install rather than hide
+  // it; the PMM Server's own node and nodes already running a registered MongoDB are left out.
+  const pickerHosts = useMemo(
     () =>
       toHostRows(hostsQuery.data).filter(
-        (host) => host.database_state === 'installable'
+        (host) =>
+          !host.is_pmm_server_node && host.database_state !== 'has_service'
       ),
     [hostsQuery.data]
   );
@@ -714,13 +717,14 @@ export const BootstrapPage = () => {
         <Stack spacing={2}>
           <Typography variant="body2" color="text.secondary">
             Select the nodes to install MongoDB onto: one for a single-member
-            replica set, or three for a three-member one.
+            replica set, or three for a three-member one. A node can be used
+            only when it runs the pmm-agent and carries no MongoDB yet.
           </Typography>
-          {installableHosts.length === 0 ? (
+          {pickerHosts.length === 0 ? (
             <Alert severity="info">
-              No nodes are ready to install onto. A node must run the pmm-agent
-              and carry no MongoDB yet. Register one on the Nodes page, then
-              return.
+              No nodes are available to install onto. A node must run the
+              pmm-agent and carry no MongoDB yet. Register one on the Nodes
+              page, then return.
             </Alert>
           ) : (
             <Table size="small">
@@ -730,27 +734,39 @@ export const BootstrapPage = () => {
                   <TableCell>Node</TableCell>
                   <TableCell>Address</TableCell>
                   <TableCell>Operating system</TableCell>
+                  <TableCell>Status</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
-                {installableHosts.map((host) => (
-                  <TableRow
-                    key={host.node_id}
-                    hover
-                    onClick={() => togglePicked(host.node_id)}
-                    sx={{ cursor: 'pointer' }}
-                  >
-                    <TableCell padding="checkbox">
-                      <Checkbox
-                        checked={pickedIds.has(host.node_id)}
-                        slotProps={{ input: { 'aria-label': host.name } }}
-                      />
-                    </TableCell>
-                    <TableCell>{host.name}</TableCell>
-                    <TableCell>{host.address ?? '—'}</TableCell>
-                    <TableCell>{host.os ?? '—'}</TableCell>
-                  </TableRow>
-                ))}
+                {pickerHosts.map((host) => {
+                  const selectable = host.database_state === 'installable';
+                  return (
+                    <TableRow
+                      key={host.node_id}
+                      hover={selectable}
+                      onClick={
+                        selectable
+                          ? () => togglePicked(host.node_id)
+                          : undefined
+                      }
+                      sx={{ cursor: selectable ? 'pointer' : 'default' }}
+                    >
+                      <TableCell padding="checkbox">
+                        <Checkbox
+                          checked={pickedIds.has(host.node_id)}
+                          disabled={!selectable}
+                          slotProps={{ input: { 'aria-label': host.name } }}
+                        />
+                      </TableCell>
+                      <TableCell>{host.name}</TableCell>
+                      <TableCell>{host.address ?? '—'}</TableCell>
+                      <TableCell>{host.os ?? '—'}</TableCell>
+                      <TableCell>
+                        <HostReadiness host={host} omBase={omBase} />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
