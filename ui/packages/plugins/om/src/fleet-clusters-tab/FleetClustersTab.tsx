@@ -35,9 +35,12 @@ import { clusterDisplayName } from './FleetClustersTab.utils';
 
 export const FleetClustersTab = ({
   activeProjectId,
+  filterProjectId,
 }: {
   /** The fleet's active project, seeding an import launched from a row. */
   activeProjectId?: string;
+  /** When set, show only the managed clusters in this project; unset shows the whole fleet. */
+  filterProjectId?: string;
 }) => {
   const { data, isPending, isError, error, dataUpdatedAt } = useOmTopology();
   const {
@@ -46,6 +49,15 @@ export const FleetClustersTab = ({
     error: inventoryError,
   } = useOmInventoryServices();
   const rows = useMemo(() => toClusterRows(data), [data]);
+  const visibleRows = useMemo(
+    () =>
+      filterProjectId
+        ? rows.filter(
+            (row) => row.managed && row.project_id === filterProjectId
+          )
+        : rows,
+    [rows, filterProjectId]
+  );
   const operations = useClusterOperations({
     services: inventoryServices ?? [],
     activeProjectId,
@@ -99,9 +111,13 @@ export const FleetClustersTab = ({
             {Messages.empty.docLink}
           </Link>
         </EmptyState>
+      ) : visibleRows.length === 0 ? (
+        <EmptyState title={Messages.emptyProject.title}>
+          {Messages.emptyProject.intro}
+        </EmptyState>
       ) : (
         <ClustersTable
-          rows={rows}
+          rows={visibleRows}
           updatedAt={dataUpdatedAt}
           rowActions={rowActions}
         />

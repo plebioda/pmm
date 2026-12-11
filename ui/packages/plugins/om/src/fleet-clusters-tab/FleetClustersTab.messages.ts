@@ -157,4 +157,9 @@ export const Messages = {
       'It is empty because PMM has no MongoDB services registered yet - add one, and it appears here on the next refresh.',
     docLink: 'Read about Operations for MongoDB',
   },
+  emptyProject: {
+    title: 'No managed clusters in this project',
+    intro:
+      'Only managed clusters belong to a project. Import or install one into this project, or pick All projects to see monitored clusters too.',
+  },
 };
