@@ -347,7 +347,7 @@ func TestOmServiceClustersByServiceID(t *testing.T) {
 	assert.False(t, hasRemoved)
 }
 
-func TestManagedMemberProjectIDs(t *testing.T) {
+func TestManagedMemberInfos(t *testing.T) {
 	db := omTestDB(t)
 	q := db.Querier
 
@@ -393,9 +393,9 @@ func TestManagedMemberProjectIDs(t *testing.T) {
 	require.NoError(t, q.Insert(member(managedID, managedRS, "node3:27017", 2, &s3, managedOp, true)))
 	require.NoError(t, q.Insert(member(installingID, installingRS, "node4:27017", 0, &s4, installingOp, false)))
 
-	got, err := models.ManagedMemberProjectIDs(q)
+	got, err := models.ManagedMemberInfos(q)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"S1": project.ID}, got)
+	assert.Equal(t, map[string]models.ManagedMemberInfo{"S1": {ClusterID: managedID, ProjectID: project.ID}}, got)
 }
 
 func TestOmClusterCleanupAbandoned(t *testing.T) {

@@ -809,6 +809,9 @@ type GetTopologyOKBodyEnvironmentsItems0ClustersItems0 struct {
 	// member of a managed cluster record. A plain monitored cluster is false.
 	Managed bool `json:"managed,omitempty"`
 
+	// The managed cluster's id (om_clusters.id), set only when managed; a managed-cluster read such as the backup summary keys off this, never off id.
+	OMClusterID *string `json:"om_cluster_id,omitempty"`
+
 	// The id of the project the managed cluster belongs to; unset for a monitored cluster.
 	ProjectID *string `json:"project_id,omitempty"`
 }
