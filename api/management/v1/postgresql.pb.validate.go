@@ -406,7 +406,6 @@ func (m *UpdatePostgreSQLServiceParams) validate(all bool) error {
 	}
 
 	if m.Port != nil {
-
 		if m.GetPort() >= 65536 {
 			err := UpdatePostgreSQLServiceParamsValidationError{
 				field:  "Port",
@@ -417,7 +416,6 @@ func (m *UpdatePostgreSQLServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.Socket != nil {
@@ -441,7 +439,6 @@ func (m *UpdatePostgreSQLServiceParams) validate(all bool) error {
 	}
 
 	if m.Username != nil {
-
 		if utf8.RuneCountInString(m.GetUsername()) < 1 {
 			err := UpdatePostgreSQLServiceParamsValidationError{
 				field:  "Username",
@@ -452,7 +449,6 @@ func (m *UpdatePostgreSQLServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.Password != nil {
@@ -516,7 +512,6 @@ func (m *UpdatePostgreSQLServiceParams) validate(all bool) error {
 	}
 
 	if m.LogLevel != nil {
-
 		if _, ok := inventoryv1.LogLevel_name[int32(m.GetLogLevel())]; !ok {
 			err := UpdatePostgreSQLServiceParamsValidationError{
 				field:  "LogLevel",
@@ -527,7 +522,6 @@ func (m *UpdatePostgreSQLServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.ExposeExporter != nil {

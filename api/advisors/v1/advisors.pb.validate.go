@@ -3446,7 +3446,6 @@ func (m *ListInsightsRequest) validate(all bool) error {
 	// no validation rules for RunId
 
 	if m.PageSize != nil {
-
 		if m.GetPageSize() < 1 {
 			err := ListInsightsRequestValidationError{
 				field:  "PageSize",
@@ -3457,11 +3456,9 @@ func (m *ListInsightsRequest) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.PageIndex != nil {
-
 		if m.GetPageIndex() < 0 {
 			err := ListInsightsRequestValidationError{
 				field:  "PageIndex",
@@ -3472,7 +3469,6 @@ func (m *ListInsightsRequest) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.Status != nil {
@@ -4747,7 +4743,6 @@ func (m *ListRunsRequest) validate(all bool) error {
 	// no validation rules for ScheduleId
 
 	if m.PageSize != nil {
-
 		if m.GetPageSize() < 1 {
 			err := ListRunsRequestValidationError{
 				field:  "PageSize",
@@ -4758,11 +4753,9 @@ func (m *ListRunsRequest) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.PageIndex != nil {
-
 		if m.GetPageIndex() < 0 {
 			err := ListRunsRequestValidationError{
 				field:  "PageIndex",
@@ -4773,7 +4766,6 @@ func (m *ListRunsRequest) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.TriggeredBy != nil {

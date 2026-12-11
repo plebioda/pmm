@@ -286,7 +286,6 @@ func (m *UpdateHAProxyServiceParams) validate(all bool) error {
 	}
 
 	if m.ListenPort != nil {
-
 		if val := m.GetListenPort(); val <= 0 || val >= 65536 {
 			err := UpdateHAProxyServiceParamsValidationError{
 				field:  "ListenPort",
@@ -297,7 +296,6 @@ func (m *UpdateHAProxyServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.Environment != nil {

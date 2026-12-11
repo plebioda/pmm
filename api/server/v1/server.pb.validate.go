@@ -2874,7 +2874,6 @@ func (m *ChangeSettingsRequest) validate(all bool) error {
 	}
 
 	if m.AwsPartitions != nil {
-
 		if all {
 			switch v := interface{}(m.GetAwsPartitions()).(type) {
 			case interface{ ValidateAll() error }:
@@ -2903,7 +2902,6 @@ func (m *ChangeSettingsRequest) validate(all bool) error {
 				}
 			}
 		}
-
 	}
 
 	if m.EnableAdvisor != nil {
@@ -2943,7 +2941,6 @@ func (m *ChangeSettingsRequest) validate(all bool) error {
 	}
 
 	if m.AdvisorNotificationEmailAddresses != nil {
-
 		if all {
 			switch v := interface{}(m.GetAdvisorNotificationEmailAddresses()).(type) {
 			case interface{ ValidateAll() error }:
@@ -2972,7 +2969,6 @@ func (m *ChangeSettingsRequest) validate(all bool) error {
 				}
 			}
 		}
-
 	}
 
 	if len(errors) > 0 {

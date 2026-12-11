@@ -180,7 +180,6 @@ func (m *DiscoverRDSRequest) validate(all bool) error {
 	// no validation rules for AwsSecretKey
 
 	if m.GetAwsRoleArn() != "" {
-
 		if !_DiscoverRDSRequest_AwsRoleArn_Pattern.MatchString(m.GetAwsRoleArn()) {
 			err := DiscoverRDSRequestValidationError{
 				field:  "AwsRoleArn",
@@ -191,7 +190,6 @@ func (m *DiscoverRDSRequest) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if len(errors) > 0 {
@@ -578,7 +576,6 @@ func (m *AddRDSServiceParams) validate(all bool) error {
 	}
 
 	if m.GetAwsRoleArn() != "" {
-
 		if !_AddRDSServiceParams_AwsRoleArn_Pattern.MatchString(m.GetAwsRoleArn()) {
 			err := AddRDSServiceParamsValidationError{
 				field:  "AwsRoleArn",
@@ -589,7 +586,6 @@ func (m *AddRDSServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if len(errors) > 0 {

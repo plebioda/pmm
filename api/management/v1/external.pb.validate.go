@@ -290,7 +290,6 @@ func (m *UpdateExternalServiceParams) validate(all bool) error {
 	}
 
 	if m.ListenPort != nil {
-
 		if val := m.GetListenPort(); val <= 0 || val >= 65536 {
 			err := UpdateExternalServiceParamsValidationError{
 				field:  "ListenPort",
@@ -301,7 +300,6 @@ func (m *UpdateExternalServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.Environment != nil {

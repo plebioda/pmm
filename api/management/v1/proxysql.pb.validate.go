@@ -384,7 +384,6 @@ func (m *UpdateProxySQLServiceParams) validate(all bool) error {
 	}
 
 	if m.Port != nil {
-
 		if m.GetPort() >= 65536 {
 			err := UpdateProxySQLServiceParamsValidationError{
 				field:  "Port",
@@ -395,7 +394,6 @@ func (m *UpdateProxySQLServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.Socket != nil {
@@ -415,7 +413,6 @@ func (m *UpdateProxySQLServiceParams) validate(all bool) error {
 	}
 
 	if m.Username != nil {
-
 		if utf8.RuneCountInString(m.GetUsername()) < 1 {
 			err := UpdateProxySQLServiceParamsValidationError{
 				field:  "Username",
@@ -426,7 +423,6 @@ func (m *UpdateProxySQLServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.Password != nil {
@@ -450,7 +446,6 @@ func (m *UpdateProxySQLServiceParams) validate(all bool) error {
 	}
 
 	if m.LogLevel != nil {
-
 		if _, ok := inventoryv1.LogLevel_name[int32(m.GetLogLevel())]; !ok {
 			err := UpdateProxySQLServiceParamsValidationError{
 				field:  "LogLevel",
@@ -461,7 +456,6 @@ func (m *UpdateProxySQLServiceParams) validate(all bool) error {
 			}
 			errors = append(errors, err)
 		}
-
 	}
 
 	if m.ExposeExporter != nil {

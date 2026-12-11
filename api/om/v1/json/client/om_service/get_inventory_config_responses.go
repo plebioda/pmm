@@ -529,7 +529,7 @@ GetInventoryConfigOKBodySettingsItems0 InventorySetting is one of the inventory 
 swagger:model GetInventoryConfigOKBodySettingsItems0
 */
 type GetInventoryConfigOKBodySettingsItems0 struct {
-	// The field name, with nested fields `__`-delimited, e.g. SCHEDULE__every.
+	// The field name. Nested fields arrive `__`-delimited, e.g. SCHEDULE__every.
 	Key string `json:"key,omitempty"`
 
 	// The value in effect.
@@ -538,10 +538,19 @@ type GetInventoryConfigOKBodySettingsItems0 struct {
 	// What it would be with no override.
 	DefaultValue any `json:"default_value,omitempty"`
 
-	// The field's type as the app's schema names it, for rendering an input.
+	// The field's type, for rendering an input. A string because the app's own schema
+	// names it, so this contract does not get to enumerate the possibilities.
 	Type string `json:"type,omitempty"`
 
 	// SettingReload is how a configuration field may be overridden, if at all.
+	//
+	// Mirrors the app's own three-valued classification rather than collapsing it to
+	// editable/not. NESTED_ONLY is the one that would be lost: the parent object rejects a
+	// whole-object write while its children accept one, so a form that read it as
+	// "not overridable" would refuse to edit a leaf the API would have accepted.
+	//
+	// The distinction a form has to respect: rendering a NOT_OVERRIDABLE field as editable
+	// promises a change the API cannot deliver.
 	//
 	//  - SETTING_RELOAD_HOT: Overridable at runtime; the new value takes effect on the next snapshot refresh.
 	//  - SETTING_RELOAD_NESTED_ONLY: A nested object whose children are overridable, but which rejects being written
@@ -559,9 +568,6 @@ type GetInventoryConfigOKBodySettingsItems0 struct {
 
 	// The field's documentation, where it has any.
 	Description *string `json:"description,omitempty"`
-
-	// constraints
-	Constraints *GetInventoryConfigOKBodySettingsItems0Constraints `json:"constraints,omitempty"`
 }
 
 // Validate validates this get inventory config OK body settings items0
@@ -569,10 +575,6 @@ func (o *GetInventoryConfigOKBodySettingsItems0) Validate(formats strfmt.Registr
 	var res []error
 
 	if err := o.validateReload(formats); err != nil {
-		res = append(res, err)
-	}
-
-	if err := o.validateConstraints(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -630,64 +632,8 @@ func (o *GetInventoryConfigOKBodySettingsItems0) validateReload(formats strfmt.R
 	return nil
 }
 
-func (o *GetInventoryConfigOKBodySettingsItems0) validateConstraints(formats strfmt.Registry) error {
-	if swag.IsZero(o.Constraints) { // not required
-		return nil
-	}
-
-	if o.Constraints != nil {
-		if err := o.Constraints.Validate(formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("constraints")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("constraints")
-			}
-
-			return err
-		}
-	}
-
-	return nil
-}
-
-// ContextValidate validate this get inventory config OK body settings items0 based on the context it is used
+// ContextValidate validates this get inventory config OK body settings items0 based on context it is used
 func (o *GetInventoryConfigOKBodySettingsItems0) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
-	var res []error
-
-	if err := o.contextValidateConstraints(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
-	if len(res) > 0 {
-		return errors.CompositeValidationError(res...)
-	}
-	return nil
-}
-
-func (o *GetInventoryConfigOKBodySettingsItems0) contextValidateConstraints(ctx context.Context, formats strfmt.Registry) error {
-	if o.Constraints != nil {
-
-		if swag.IsZero(o.Constraints) { // not required
-			return nil
-		}
-
-		if err := o.Constraints.ContextValidate(ctx, formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("constraints")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("constraints")
-			}
-
-			return err
-		}
-	}
-
 	return nil
 }
 
@@ -702,64 +648,6 @@ func (o *GetInventoryConfigOKBodySettingsItems0) MarshalBinary() ([]byte, error)
 // UnmarshalBinary interface implementation
 func (o *GetInventoryConfigOKBodySettingsItems0) UnmarshalBinary(b []byte) error {
 	var res GetInventoryConfigOKBodySettingsItems0
-	if err := swag.ReadJSON(b, &res); err != nil {
-		return err
-	}
-	*o = res
-	return nil
-}
-
-/*
-GetInventoryConfigOKBodySettingsItems0Constraints InventorySettingConstraints bounds a setting's value, in its unit: seconds for a duration.
-swagger:model GetInventoryConfigOKBodySettingsItems0Constraints
-*/
-type GetInventoryConfigOKBodySettingsItems0Constraints struct {
-	// The lowest value the app accepts, inclusive.
-	Ge any `json:"ge,omitempty"`
-
-	// A value the app accepts must be greater than this.
-	Gt any `json:"gt,omitempty"`
-
-	// The highest value the app accepts, inclusive.
-	Le any `json:"le,omitempty"`
-
-	// A value the app accepts must be less than this.
-	Lt any `json:"lt,omitempty"`
-
-	// A value the app accepts must be a multiple of this.
-	MultipleOf any `json:"multiple_of,omitempty"`
-
-	// The shortest string or list the app accepts.
-	MinLength *int32 `json:"min_length,omitempty"`
-
-	// The longest string or list the app accepts.
-	MaxLength *int32 `json:"max_length,omitempty"`
-
-	// The regular expression a string must match.
-	Pattern *string `json:"pattern,omitempty"`
-}
-
-// Validate validates this get inventory config OK body settings items0 constraints
-func (o *GetInventoryConfigOKBodySettingsItems0Constraints) Validate(formats strfmt.Registry) error {
-	return nil
-}
-
-// ContextValidate validates this get inventory config OK body settings items0 constraints based on context it is used
-func (o *GetInventoryConfigOKBodySettingsItems0Constraints) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
-	return nil
-}
-
-// MarshalBinary interface implementation
-func (o *GetInventoryConfigOKBodySettingsItems0Constraints) MarshalBinary() ([]byte, error) {
-	if o == nil {
-		return nil, nil
-	}
-	return swag.WriteJSON(o)
-}
-
-// UnmarshalBinary interface implementation
-func (o *GetInventoryConfigOKBodySettingsItems0Constraints) UnmarshalBinary(b []byte) error {
-	var res GetInventoryConfigOKBodySettingsItems0Constraints
 	if err := swag.ReadJSON(b, &res); err != nil {
 		return err
 	}
