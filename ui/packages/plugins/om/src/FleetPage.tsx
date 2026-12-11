@@ -83,18 +83,24 @@ export const FleetPage = () => {
   const defaultProjectId =
     projectOptions.find((project) => project.is_default)?.id ?? '';
   const requestedProject = params.get('project');
-  const activeProjectId =
+  // Empty means "All projects": the list shows every cluster and Install/Import seed the default project.
+  const selectedProjectId =
     requestedProject &&
     projectOptions.some((project) => project.id === requestedProject)
       ? requestedProject
-      : defaultProjectId;
+      : '';
+  const seedProjectId = selectedProjectId || defaultProjectId;
   const installPath = `${base}/${OM_ROUTE_INSTALL}${
-    activeProjectId ? `?project=${activeProjectId}` : ''
+    seedProjectId ? `?project=${seedProjectId}` : ''
   }`;
 
   const setProject = (id: string) => {
     const next = new URLSearchParams(params);
-    next.set('project', id);
+    if (id) {
+      next.set('project', id);
+    } else {
+      next.delete('project');
+    }
     setParams(next, { replace: true });
   };
 
@@ -124,9 +130,10 @@ export const FleetPage = () => {
                   <Select
                     labelId="om-fleet-project"
                     label="Project"
-                    value={activeProjectId}
+                    value={selectedProjectId}
                     onChange={(event) => setProject(event.target.value)}
                   >
+                    <MenuItem value="">All projects</MenuItem>
                     {projectOptions.map((project) => (
                       <MenuItem key={project.id} value={project.id}>
                         {project.name}
@@ -174,7 +181,10 @@ export const FleetPage = () => {
       </Tabs>
       <Box {...tabPanelProps('fleet', tab)}>
         {tab === 'clusters' ? (
-          <FleetClustersTab activeProjectId={activeProjectId || undefined} />
+          <FleetClustersTab
+            activeProjectId={seedProjectId || undefined}
+            filterProjectId={selectedProjectId || undefined}
+          />
         ) : (
           <FleetServicesTab />
         )}
