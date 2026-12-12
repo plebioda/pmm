@@ -79,7 +79,9 @@ export type OmUnavailableReason =
   | 'probe_never_succeeded'
   | 'inventory_unavailable'
   | 'inventory_pending'
-  | 'metrics_unavailable';
+  | 'metrics_unavailable'
+  | 'backup_unavailable'
+  | 'backup_pending';
 
 /**
  * One monitored MongoDB service.

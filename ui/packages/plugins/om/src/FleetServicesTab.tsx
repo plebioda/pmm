@@ -192,7 +192,9 @@ const groupLabel = (row: MRT_Row<OmServiceInventoryRow>) => {
 /** Columns for the flat service table. Grouping keys lead, then identity, then load. */
 function useColumns(
   estate: OmEstateStatus,
-  pbmByServiceCluster: Map<string, OmPbmSummary>
+  pbmByServiceCluster: Map<string, OmPbmSummary>,
+  managedServiceClusters: Set<string>,
+  pbmFailed: boolean
 ): MRT_ColumnDef<OmServiceInventoryRow>[] {
   return useMemo(
     () => [
@@ -284,11 +286,17 @@ function useColumns(
           pbmStateRank(b.getValue<OmPbmState>(columnId)),
         Cell: ({ row: { original } }) => {
           const summary = pbmByServiceCluster.get(original.cluster_id);
-          return summary ? (
-            <BackupBadge summary={summary} />
-          ) : (
-            <Unavailable reason="not_managed" />
-          );
+          if (summary) {
+            return <BackupBadge summary={summary} />;
+          }
+          if (managedServiceClusters.has(original.cluster_id)) {
+            return (
+              <Unavailable
+                reason={pbmFailed ? 'backup_unavailable' : 'backup_pending'}
+              />
+            );
+          }
+          return <Unavailable reason="not_managed" />;
         },
       },
       {
@@ -513,7 +521,7 @@ function useColumns(
         visibleInShowHideMenu: false,
       },
     ],
-    [estate, pbmByServiceCluster]
+    [estate, pbmByServiceCluster, managedServiceClusters, pbmFailed]
   );
 }
 
@@ -659,23 +667,34 @@ export const FleetServicesTab = () => {
     NO_GROUPING
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { data: pbmSummaries } = useClusterPbmSummaries();
-  // Keyed by the topology cluster id each service row carries, so every member of a
-  // managed cluster reads the same backup state without depending on its own scan.
-  const pbmByServiceCluster = useMemo(() => {
+  const { data: pbmSummaries, isError: pbmFailed } = useClusterPbmSummaries();
+  // Keyed by each service row's topology cluster id: the summary map so every member reads
+  // one backup state, the managed set so a member without a summary reads missing, not unmanaged.
+  const { pbmByServiceCluster, managedServiceClusters } = useMemo(() => {
     const byCluster = pbmByClusterId(pbmSummaries);
     const byServiceCluster = new Map<string, OmPbmSummary>();
+    const managed = new Set<string>();
     for (const cluster of toClusterRows(data)) {
-      const summary = cluster.om_cluster_id
-        ? byCluster.get(cluster.om_cluster_id)
-        : undefined;
+      if (!cluster.om_cluster_id) {
+        continue;
+      }
+      managed.add(cluster.id);
+      const summary = byCluster.get(cluster.om_cluster_id);
       if (summary) {
         byServiceCluster.set(cluster.id, summary);
       }
     }
-    return byServiceCluster;
+    return {
+      pbmByServiceCluster: byServiceCluster,
+      managedServiceClusters: managed,
+    };
   }, [data, pbmSummaries]);
-  const columns = useColumns(estate, pbmByServiceCluster);
+  const columns = useColumns(
+    estate,
+    pbmByServiceCluster,
+    managedServiceClusters,
+    pbmFailed
+  );
   const joined = useMemo(
     () => joinServiceInventory(toServiceRows(data), inventory),
     [data, inventory]

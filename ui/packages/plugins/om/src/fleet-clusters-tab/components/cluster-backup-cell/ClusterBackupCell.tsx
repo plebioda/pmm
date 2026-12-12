@@ -17,6 +17,7 @@
 
 import { useMemo } from 'react';
 import { BackupBadge } from '../../../components/BackupBadge';
+import { Unavailable } from '../../../components/Unavailable';
 import {
   pbmByClusterId,
   pbmSummaryOf,
@@ -25,9 +26,20 @@ import {
 import type { OmClusterRow } from '../../../types';
 
 export const ClusterBackupCell = ({ cluster }: { cluster: OmClusterRow }) => {
-  const { data: summaries } = useClusterPbmSummaries();
+  const { data: summaries, isError: pbmFailed } = useClusterPbmSummaries();
   const byCluster = useMemo(() => pbmByClusterId(summaries), [summaries]);
-  return (
-    <BackupBadge summary={pbmSummaryOf(cluster.om_cluster_id, byCluster)} />
-  );
+  const summary = pbmSummaryOf(cluster.om_cluster_id, byCluster);
+  if (summary) {
+    return <BackupBadge summary={summary} />;
+  }
+  // A managed cluster still waiting on (or missing) its summary reads as a missing
+  // backup state, not as the blank a monitored cluster shows.
+  if (cluster.om_cluster_id) {
+    return (
+      <Unavailable
+        reason={pbmFailed ? 'backup_unavailable' : 'backup_pending'}
+      />
+    );
+  }
+  return <BackupBadge summary={summary} />;
 };

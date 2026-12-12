@@ -354,6 +354,10 @@ export const UNAVAILABLE_PHRASE: Record<OmUnavailableReason, string> = {
     'Metrics unavailable — Operations could not read them from VictoriaMetrics, so this says nothing about the value itself.',
   inventory_pending:
     'Loading scan results — Operations has not answered yet, so whether it has a row for this service is not known. The monitoring columns come from PMM and are already current.',
+  backup_unavailable:
+    'Backup state unavailable - Operations could not read the backup summary for this managed cluster, so its posture is unknown.',
+  backup_pending:
+    "Loading backup state - Operations has not answered with this managed cluster's backup summary yet.",
 };
 
 /** Fallback for a reason code the frontend has not been taught. */
