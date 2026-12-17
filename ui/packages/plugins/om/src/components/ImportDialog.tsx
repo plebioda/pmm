@@ -97,10 +97,12 @@ const MemberRow = ({ member }: { member: OmImportReportMember }) => (
 export const ImportDialog = ({
   seedServiceId,
   replicaSetName,
+  initialProjectId,
   onClose,
 }: {
   seedServiceId: string;
   replicaSetName: string | null;
+  initialProjectId?: string;
   onClose: () => void;
 }) => {
   const trigger = useTriggerImport();
@@ -111,7 +113,7 @@ export const ImportDialog = ({
   const [adminUsername, setAdminUsername] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [authSource, setAuthSource] = useState('admin');
-  const [projectId, setProjectId] = useState('');
+  const [projectId, setProjectId] = useState(initialProjectId ?? '');
   const [recheckBase, setRecheckBase] = useState<number | null>(null);
   const [confirmingAbandon, setConfirmingAbandon] = useState(false);
   const clipboard = useCopyToClipboard();
