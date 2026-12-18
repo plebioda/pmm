@@ -551,6 +551,10 @@ type GetImportReportOKBodyReport struct {
 	// Advisory lines about the replica set's backup readiness from the members' backup-agent host
 	// facts, advisory only and never blocking the import.
 	PbmAdvisories []string `json:"pbm_advisories"`
+
+	// The mongosh command to drop the automation user an operator may have created for a show-a-command
+	// import that ended without becoming managed; unset otherwise.
+	ManualRemovalCommand *string `json:"manual_removal_command,omitempty"`
 }
 
 // Validate validates this get import report OK body report
