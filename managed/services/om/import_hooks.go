@@ -211,7 +211,7 @@ func insertImportedMembers(tx *reform.TX, op *models.OmOperation, params importP
 }
 
 // importOnSucceeded marks the cluster managed, adopts the automation user as a cluster-scoped credential
-// and owned item, and deletes the operation-scoped administrator secret.
+// and owned item, and deletes the operation's remaining secrets.
 func importOnSucceeded(tx *reform.TX, op *models.OmOperation) error {
 	params := importParamsOf(op)
 	_, err := tx.Exec(
@@ -224,7 +224,7 @@ func importOnSucceeded(tx *reform.TX, op *models.OmOperation) error {
 	if err != nil {
 		return err
 	}
-	return deleteAdministratorSecret(tx.Querier, op.ID)
+	return deleteImportSecrets(tx, op.ID)
 }
 
 // adoptAutomationUser promotes the pending automation secret to the cluster's current credential and
@@ -256,15 +256,21 @@ func adoptAutomationUser(tx *reform.TX, op *models.OmOperation, clusterID string
 	return err
 }
 
+// deleteImportSecrets removes the import operation's remaining operation-scoped secrets; an automation
+// secret already adopted to the cluster has operation_id NULL and so survives.
+func deleteImportSecrets(tx *reform.TX, operationID string) error {
+	_, err := tx.Exec("DELETE FROM om_secrets WHERE operation_id = $1", operationID)
+	if err != nil {
+		return fmt.Errorf("failed to delete import secrets: %w", err)
+	}
+	return nil
+}
+
 // importOnTerminal compensates a non-successful import: it deletes the operation's secrets and, for an
 // imported-origin cluster, tombstones the rows it created, leaving an installed-origin cluster as it was.
 func importOnTerminal(tx *reform.TX, op *models.OmOperation) error {
 	params := importParamsOf(op)
-	err := deleteAdministratorSecret(tx.Querier, op.ID)
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec("DELETE FROM om_secrets WHERE operation_id = $1 AND purpose = $2", op.ID, importSecretAutomation)
+	err := deleteImportSecrets(tx, op.ID)
 	if err != nil {
 		return err
 	}

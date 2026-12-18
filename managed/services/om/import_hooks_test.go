@@ -66,6 +66,16 @@ func storeOperationAdminSecret(t *testing.T, db *reform.DB, op *models.OmOperati
 	}))
 }
 
+func storeOperationTLSSecrets(t *testing.T, db *reform.DB, op *models.OmOperation) {
+	t.Helper()
+	for _, purpose := range []string{importSecretTLSCA, importSecretTLSClient} {
+		require.NoError(t, models.CreateOmSecret(db.Querier, &models.OmSecret{
+			Purpose: purpose, OperationID: &op.ID,
+			Generation: models.OmSecretCurrent, Payload: "tls-material",
+		}))
+	}
+}
+
 func runImportEnterRunning(t *testing.T, db *reform.DB, op *models.OmOperation) {
 	t.Helper()
 	require.NoError(t, db.InTransactionContext(t.Context(), nil, func(tx *reform.TX) error {
@@ -198,6 +208,7 @@ func TestImportOnSucceededManagesTheClusterAndAdoptsTheUser(t *testing.T) {
 		[]importMember{{MemberID: uuid.New().String(), Host: "node-a", RSMemberID: 0}})
 	runImportEnterRunning(t, db, op)
 	storeOperationAdminSecret(t, db, op)
+	storeOperationTLSSecrets(t, db, op)
 
 	require.NoError(t, db.InTransactionContext(t.Context(), nil, func(tx *reform.TX) error {
 		return importOnSucceeded(tx, op)
@@ -225,6 +236,11 @@ func TestImportOnSucceededManagesTheClusterAndAdoptsTheUser(t *testing.T) {
 	require.NoError(t, db.QueryRow(
 		"SELECT count(*) FROM om_secrets WHERE operation_id = $1 AND purpose = 'administrator'", op.ID).Scan(&adminSecrets))
 	assert.Equal(t, 0, adminSecrets, "the administrator secret is deleted on success")
+
+	var tlsSecrets int
+	require.NoError(t, db.QueryRow(
+		"SELECT count(*) FROM om_secrets WHERE operation_id = $1 AND purpose IN ('tls_ca', 'tls_client')", op.ID).Scan(&tlsSecrets))
+	assert.Equal(t, 0, tlsSecrets, "the operation's TLS secrets are deleted on success")
 }
 
 func TestImportOnTerminalTombstonesImportedRows(t *testing.T) {
@@ -233,6 +249,7 @@ func TestImportOnTerminalTombstonesImportedRows(t *testing.T) {
 	op := importOpForConfirm(t, db, importOriginImported, clusterID,
 		[]importMember{{MemberID: uuid.New().String(), Host: "node-a", RSMemberID: 0}})
 	runImportEnterRunning(t, db, op)
+	storeOperationTLSSecrets(t, db, op)
 
 	require.NoError(t, db.InTransactionContext(t.Context(), nil, func(tx *reform.TX) error {
 		return importOnTerminal(tx, op)
@@ -257,6 +274,11 @@ func TestImportOnTerminalTombstonesImportedRows(t *testing.T) {
 	require.NoError(t, db.QueryRow(
 		"SELECT count(*) FROM om_secrets WHERE operation_id = $1 AND purpose = 'automation'", op.ID).Scan(&automationSecrets))
 	assert.Equal(t, 0, automationSecrets, "the operation's automation secret is deleted")
+
+	var tlsSecrets int
+	require.NoError(t, db.QueryRow(
+		"SELECT count(*) FROM om_secrets WHERE operation_id = $1 AND purpose IN ('tls_ca', 'tls_client')", op.ID).Scan(&tlsSecrets))
+	assert.Equal(t, 0, tlsSecrets, "the operation's TLS secrets are deleted")
 }
 
 func TestImportOnTerminalPreservesTheReusedCluster(t *testing.T) {
