@@ -233,6 +233,7 @@ func confirmOutcomeError(outcome StartOutcome) error {
 
 // operationToProto maps an operation row to its wire form; secret-bearing params and report are withheld.
 func operationToProto(q *reform.Querier, op *models.OmOperation) *omv1.Operation {
+	errorDetail, errorMemberHost := pbmFailure(q, op)
 	return &omv1.Operation{
 		Id:                op.ID,
 		Kind:              op.Kind,
@@ -254,6 +255,8 @@ func operationToProto(q *reform.Querier, op *models.OmOperation) *omv1.Operation
 		DeadlineAt:        optTimestamp(op.DeadlineAt),
 		ResidualHosts:     residualHostsToProto(op),
 		BootstrapRunId:    bootstrapRunIDToProto(q, op),
+		ErrorDetail:       errorDetail,
+		ErrorMemberHost:   errorMemberHost,
 	}
 }
 
