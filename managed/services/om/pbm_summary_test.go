@@ -147,6 +147,75 @@ func TestBuildPbmSummaryNotInstalledWhenNoMemberHasTheAgent(t *testing.T) {
 	assert.Equal(t, pbmStateNotInstalled, summary.State)
 }
 
+func TestBuildPbmSummaryNotInstalledOverAnOlderRead(t *testing.T) {
+	for _, clusterFacts := range []map[string]any{
+		{factPbmClusterState: pbmStateNotConfigured},
+		{factPbmClusterState: pbmStateUnreadable, factPbmClusterReason: "no_connection_string"},
+		{factPbmClusterState: pbmStateRead, factPbmClusterStorageType: "filesystem"},
+	} {
+		t.Run(factString(clusterFacts, factPbmClusterState), func(t *testing.T) {
+			db := lockTestDB(t)
+			clusterID := lockCluster(t, db.Querier)
+			memberA := scanMember(t, db, clusterID, uuid.New().String())
+			memberB := scanMember(t, db, clusterID, uuid.New().String())
+
+			notInstalled := map[string]any{factPbmHostInstalled: false}
+			reader := &fakeFactReader{facts: map[string]map[string]any{clusterID: clusterFacts, memberA: notInstalled, memberB: notInstalled}}
+
+			summary, err := buildPbmSummary(t.Context(), reader, db.Querier, clusterID, time.Now())
+			require.NoError(t, err)
+			assert.Equal(t, pbmStateNotInstalled, summary.State, "a read cannot be current once no member runs the agent")
+			assert.Empty(t, summary.Reason)
+			assert.Empty(t, summary.StorageType)
+		})
+	}
+}
+
+func TestBuildPbmSummaryNeedsEveryMemberToReportNoAgent(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		clusterFacts map[string]any
+		want         string
+	}{
+		{name: "a cluster read stands", clusterFacts: map[string]any{factPbmClusterState: pbmStateRead}, want: pbmStateRead},
+		{name: "without a read the state is unknown", want: pbmStateUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := lockTestDB(t)
+			clusterID := lockCluster(t, db.Querier)
+			unreported := scanMember(t, db, clusterID, uuid.New().String())
+			memberB := scanMember(t, db, clusterID, uuid.New().String())
+			memberC := scanMember(t, db, clusterID, uuid.New().String())
+
+			notInstalled := map[string]any{factPbmHostInstalled: false}
+			reader := &fakeFactReader{facts: map[string]map[string]any{
+				unreported: {factPbmHostUnitActive: "inactive"}, memberB: notInstalled, memberC: notInstalled,
+			}}
+			if tc.clusterFacts != nil {
+				reader.facts[clusterID] = tc.clusterFacts
+			}
+
+			summary, err := buildPbmSummary(t.Context(), reader, db.Querier, clusterID, time.Now())
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, summary.State, "a member whose facts lack the agent fact has not reported no agent")
+		})
+	}
+}
+
+func TestBuildPbmSummaryKeepsTheReadWithoutDataMembers(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	arbiter := scanMember(t, db, clusterID, uuid.New().String())
+	_, err := db.Exec("UPDATE om_cluster_members SET is_arbiter = true WHERE id = $1", arbiter)
+	require.NoError(t, err)
+
+	reader := &fakeFactReader{facts: map[string]map[string]any{clusterID: {factPbmClusterState: pbmStateRead}}}
+
+	summary, err := buildPbmSummary(t.Context(), reader, db.Querier, clusterID, time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, pbmStateRead, summary.State, "an arbiter-only cluster is not read as having no agent")
+}
+
 func TestBuildPbmSummaryUnknownWhenAMemberLacksFacts(t *testing.T) {
 	db := lockTestDB(t)
 	clusterID := lockCluster(t, db.Querier)

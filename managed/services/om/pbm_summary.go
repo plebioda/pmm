@@ -117,7 +117,9 @@ func buildPbmSummary(ctx context.Context, reader factObservationReader, q *refor
 	summary.Members = memberFacts
 
 	summary.State = pbmSummaryState(clusterFacts, dataMembers, allNotInstalled)
-	summary.Reason = pbmReasonSafe(factString(clusterFacts, factPbmClusterReason))
+	if summary.State != pbmStateNotInstalled {
+		summary.Reason = pbmReasonSafe(factString(clusterFacts, factPbmClusterReason))
+	}
 	if summary.State == pbmStateRead {
 		pbmFillRead(summary, clusterFacts, now)
 	}
@@ -138,9 +140,12 @@ func pbmReasonSafe(value string) string {
 	return value
 }
 
-// pbmSummaryState resolves a cluster's state from its read and, absent one, from whether every
-// data-bearing member's host facts show no backup agent.
+// pbmSummaryState resolves a cluster's state as not installed when every data-bearing member's host facts
+// show no backup agent, since no read is current without one, and otherwise from its read.
 func pbmSummaryState(clusterFacts map[string]any, dataMembers int, allNotInstalled bool) string {
+	if dataMembers > 0 && allNotInstalled {
+		return pbmStateNotInstalled
+	}
 	switch factString(clusterFacts, factPbmClusterState) {
 	case pbmStateRead:
 		return pbmStateRead
@@ -148,9 +153,6 @@ func pbmSummaryState(clusterFacts map[string]any, dataMembers int, allNotInstall
 		return pbmStateNotConfigured
 	case pbmStateUnreadable:
 		return pbmStateUnreadable
-	}
-	if dataMembers > 0 && allNotInstalled {
-		return pbmStateNotInstalled
 	}
 	return pbmStateUnknown
 }
@@ -170,7 +172,7 @@ func pbmFillRead(summary *omv1.PbmSummary, clusterFacts map[string]any, now time
 }
 
 // pbmMemberHosts folds each data-bearing member's host facts into the summary and reports how many
-// data-bearing members there are and whether every one of them has facts showing no backup agent.
+// data-bearing members there are and whether every one of them reported no backup agent.
 func pbmMemberHosts(ctx context.Context, reader factObservationReader, members []*models.OmClusterMember) ([]*omv1.PbmMemberHost, int, bool, error) {
 	hosts := make([]*omv1.PbmMemberHost, 0, len(members))
 	dataMembers := 0
@@ -190,8 +192,8 @@ func pbmMemberHosts(ctx context.Context, reader factObservationReader, members [
 			hosts = append(hosts, host)
 			continue
 		}
-		installed := factBool(facts, factPbmHostInstalled)
-		if installed {
+		installed, reported := facts[factPbmHostInstalled].(bool)
+		if !reported || installed {
 			allNotInstalled = false
 		}
 		host.Installed = installed
