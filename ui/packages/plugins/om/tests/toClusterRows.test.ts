@@ -170,6 +170,7 @@ describe('toClusterRows', () => {
                   oplog_window_seconds: 7200,
                 }),
                 service({
+                  endpoint: 'rs0-2:27017',
                   replication_lag_seconds: 47,
                   oplog_window_seconds: 3600,
                 }),
@@ -182,6 +183,7 @@ describe('toClusterRows', () => {
 
     expect(rows[0].max_replication_lag_seconds).toBe(47);
     expect(rows[0].min_oplog_window_seconds).toBe(3600);
+    expect(rows[0].min_oplog_window_host).toBe('rs0-2:27017');
   });
 
   // A router has no oplog, so it must not drag the cluster's window down to zero.
@@ -219,6 +221,7 @@ describe('toClusterRows', () => {
     });
     expect(rows[1].max_replication_lag_seconds).toBeNull();
     expect(rows[1].min_oplog_window_seconds).toBeNull();
+    expect(rows[1].min_oplog_window_host).toBeNull();
   });
 
   it('reports every distinct running version, sorted', () => {
@@ -337,10 +340,10 @@ describe('toEnvironmentSections', () => {
 describe('clusterHealth', () => {
   it.each([
     ['healthy', 3, 3, 0],
-    ['degraded', 3, 2, 1],
-    ['degraded', 3, 0, 1],
-    ['down', 3, 0, 3],
-    ['down', 1, 0, 1],
+    ['critical', 3, 2, 1],
+    ['critical', 3, 0, 1],
+    ['critical', 3, 0, 3],
+    ['critical', 1, 0, 1],
     ['unknown', 0, 0, 0],
     ['unknown', 3, 2, 0],
   ])('is %s with %i members, %i up and %i down', (health, total, up, down) => {
@@ -365,15 +368,15 @@ describe('clusterHealth', () => {
       ])
     );
 
-    expect(row.health).toBe('degraded');
+    expect(row.health).toBe('critical');
   });
 
   it('ranks the worst state first', () => {
-    const order = (['healthy', 'unknown', 'down', 'degraded'] as const)
+    const order = (['healthy', 'unknown', 'critical'] as const)
       .slice()
       .sort((a, b) => clusterHealthRank(a) - clusterHealthRank(b));
 
-    expect(order).toEqual(['down', 'degraded', 'unknown', 'healthy']);
+    expect(order).toEqual(['critical', 'unknown', 'healthy']);
   });
 });
 

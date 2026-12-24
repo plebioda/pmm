@@ -80,7 +80,8 @@ export type OmUnavailableReason =
   | 'inventory_unavailable'
   | 'inventory_pending'
   | 'backup_unavailable'
-  | 'backup_pending';
+  | 'backup_pending'
+  | 'metrics_unavailable';
 
 /**
  * One monitored MongoDB service.
@@ -237,7 +238,7 @@ export interface OmServiceRow extends OmService {
  * was not reported and none down: it is not healthy, and calling it so would be a
  * claim the snapshot does not make.
  */
-export type OmClusterHealth = 'healthy' | 'degraded' | 'down' | 'unknown';
+export type OmClusterHealth = 'healthy' | 'critical' | 'unknown';
 
 /** One replica set's running versions, for reading version drift. */
 export interface OmVersionSet {
@@ -287,6 +288,8 @@ export interface OmClusterRow {
    */
   max_replication_lag_seconds?: number | null;
   min_oplog_window_seconds?: number | null;
+  /** The host of the member with the tightest oplog window. */
+  min_oplog_window_host?: string | null;
 }
 
 /**
@@ -1197,4 +1200,25 @@ export interface OmPbmSummary {
 
 export interface OmListClusterPbmSummariesResponse {
   summaries?: OmPbmSummary[] | null;
+}
+
+/** A firing alert from Grafana's Alertmanager; its labels include its rule's. */
+export interface OmFiringAlert {
+  fingerprint: string;
+  labels: Record<string, string>;
+  annotations?: Record<string, string>;
+  startsAt: string;
+}
+
+/** An alert rule from Grafana's rules API, with only what the Alerts card reads. */
+export interface OmAlertRule {
+  name: string;
+  /** The rule's queries as text, joined by ` | `. */
+  query?: string;
+  labels?: Record<string, string>;
+  type?: string;
+}
+
+export interface OmAlertRuleGroup {
+  rules: OmAlertRule[];
 }

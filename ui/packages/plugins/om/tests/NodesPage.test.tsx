@@ -22,7 +22,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { SnackbarProvider } from 'notistack';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { browserTimezone } from '@pmm-extensions/framework';
@@ -36,6 +36,7 @@ import type {
   OmInventoryService,
   OmOperation,
 } from '../src/types';
+import { LocationProbe } from './testUtils';
 
 const {
   useOmInventoryHosts,
@@ -113,11 +114,6 @@ const managedService = (
   ...overrides,
 });
 
-/** Where the page has sent the router: its own filter, or the install wizard. */
-const LocationProbe = () => {
-  const { pathname, search } = useLocation();
-  return <output data-testid="location">{`${pathname}${search}`}</output>;
-};
 
 const currentLocation = () => screen.getByTestId('location').textContent;
 
