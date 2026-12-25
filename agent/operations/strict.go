@@ -50,7 +50,7 @@ func checkDuplicateKeys(data []byte) error {
 }
 
 func walkValue(dec *json.Decoder, depth int) error {
-	if depth > 16 {
+	if depth > maxJSONDepth {
 		return errors.New("invalid JSON: nested too deeply")
 	}
 	tok, err := dec.Token()

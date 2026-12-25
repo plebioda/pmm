@@ -86,7 +86,30 @@ const (
 	outputTail      = 8 << 10
 	mongodUnit      = "mongod.service"
 	mongodUser      = "mongod"
+	maxConfigDepth  = 6
+	maxFolderDepth  = 64
+	packageCommand  = 5 * time.Minute
+	packageInstall  = 15 * time.Minute
+	packageRemove   = 10 * time.Minute
+	serviceCommand  = 3 * time.Minute
+	repositorySetup = 5 * time.Minute
+	verdictLines    = 3
+	maxHostKeyBytes = 4096
+	maxAnswerBytes  = 1 << 20
+	maxJSONDepth    = 16
+	randomIDBytes   = 8
+	requestTimeout  = 20 * time.Minute
+	dialTimeout     = 10 * time.Second
 	commandPath     = "/usr/sbin:/usr/bin:/sbin:/bin"
+)
+
+// The modes of the files and folders the helper writes.
+const (
+	modePrivate  = 0o600
+	modeGroup    = 0o640
+	modeReadable = 0o644
+	modeKeyFile  = 0o400
+	modeFolder   = 0o750
 )
 
 // Paths holds every location the helper reads or writes; tests root them in a temporary folder.

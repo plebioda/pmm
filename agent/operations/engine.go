@@ -137,8 +137,7 @@ func refuse(format string, args ...any) error {
 }
 
 func failed(err error) Response {
-	var r refusal
-	if errors.As(err, &r) {
+	if r, ok := errors.AsType[refusal](err); ok {
 		return Response{Refused: true, Error: r.msg}
 	}
 	return Response{Error: err.Error()}
@@ -146,7 +145,7 @@ func failed(err error) Response {
 
 // Lock takes the host-wide lock for actions and state changes.
 func (e *Engine) Lock() (func(), error) {
-	fd, err := unix.Open(e.Paths.Lock, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	fd, err := unix.Open(e.Paths.Lock, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, modePrivate)
 	if err != nil {
 		return nil, fmt.Errorf("lock: %w", err)
 	}
@@ -307,10 +306,10 @@ func (e *Engine) authorize(req *Request, def *ActionDef, p *Policy, grants []*Gr
 	if def.Group == GroupRemove && req.OperationID != "" && def.createdBy != nil && def.createdBy(e.Paths, rec, req.Args) == req.OperationID {
 		for _, g := range grants {
 			if g.Plan != nil && g.Plan.OperationID == req.OperationID && g.Active(now) {
-				return &authorization{grant: g, label: "own-rollback:" + g.ID}, nil
+				return &authorization{grant: g, label: ownRollback + g.ID}, nil
 			}
 			if g.coversStanding(GroupConfig, p, now) || g.coversStanding(GroupPackages, p, now) {
-				return &authorization{grant: g, label: "own-rollback:" + g.ID}, nil
+				return &authorization{grant: g, label: ownRollback + g.ID}, nil
 			}
 		}
 	}
@@ -395,8 +394,7 @@ func (e *Engine) run(ctx context.Context, env Envelope, c Caller, p *Policy) Res
 	done.Event, done.GrantID = "done", auth.label
 	if err != nil {
 		done.Result, done.Detail = "failed", err.Error()
-		var r refusal
-		if errors.As(err, &r) {
+		if _, ok := errors.AsType[refusal](err); ok {
 			done.Result = "refused"
 		}
 		_ = Audit(e.Paths, done)

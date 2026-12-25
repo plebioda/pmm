@@ -33,7 +33,7 @@ import (
 // SudoRules returns the static sudo rules for the policy's account: fixed command lines, no wildcards.
 func SudoRules(paths Paths, p *Policy) string {
 	h := paths.Helper
-	cmds := make([]string, 0, len(Groups)+2)
+	cmds := make([]string, 0, len(Groups)+len([]string{VerbCheck, VerbDrop}))
 	for _, g := range Groups {
 		cmds = append(cmds, h+" run "+string(g))
 	}
@@ -140,12 +140,12 @@ func EnsureHostKey(paths Paths) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		err = writeAtomic(paths.HostKey, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600, paths.RootUID, paths.RootGID)
+		err = writeAtomic(paths.HostKey, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), modePrivate, paths.RootUID, paths.RootGID)
 		if err != nil {
 			return "", err
 		}
 	}
-	data, _, err := readSecure(paths.HostKey, paths.RootUID, 4096, true)
+	data, err := readSecure(paths.HostKey, paths.RootUID, maxHostKeyBytes, true)
 	if err != nil {
 		return "", err
 	}
@@ -168,7 +168,7 @@ func EnsureHostKey(paths Paths) (string, error) {
 func ResolveGroups(names []string) ([]Group, error) {
 	var out []Group
 	for _, n := range names {
-		for _, part := range strings.Split(n, ",") {
+		for part := range strings.SplitSeq(n, ",") {
 			part = strings.TrimSpace(part)
 			if part == "" {
 				continue
@@ -176,7 +176,8 @@ func ResolveGroups(names []string) ([]Group, error) {
 			groups, ok := Presets[part]
 			if !ok {
 				if !slices.Contains(Groups, Group(part)) {
-					return nil, fmt.Errorf("unknown group or preset %s (groups: %s; presets: install, manage, upgrade, uninstall, all)", Sanitize(part), joinGroups(Groups))
+					return nil, fmt.Errorf("unknown group or preset %s (groups: %s; presets: install, manage, upgrade, uninstall, all)",
+						Sanitize(part), joinGroups(Groups))
 				}
 				groups = []Group{Group(part)}
 			}
@@ -223,7 +224,7 @@ func NewStandingGrant(p *Policy, groups []Group, kind GrantKind, length time.Dur
 		g.Ends = now.Add(d).UTC()
 	case KindPermanent:
 	default:
-		return nil, fmt.Errorf("a standing grant is for, until, default or permanent")
+		return nil, errors.New("a standing grant is for, until, default or permanent")
 	}
 	for _, group := range groups {
 		if p.Ceilings[group] == CeilingOff {
@@ -250,7 +251,7 @@ func LoadRequest(paths Paths, p *Policy, code string, now time.Time) (*Plan, err
 	if !codePattern.MatchString(code) {
 		return nil, errors.New("the code looks like 7Q4M-2KXD")
 	}
-	data, _, err := readSecure(filepath.Join(paths.Requests, code+".json"), p.UID, maxGrantBytes, false)
+	data, err := readSecure(filepath.Join(paths.Requests, code+".json"), p.UID, maxGrantBytes, false)
 	if err != nil {
 		return nil, fmt.Errorf("no request with that code from %s on this host: %w", p.Account, err)
 	}
@@ -330,16 +331,16 @@ func DescribePlan(plan *Plan) string {
 		Sanitize(plan.OperationID), Sanitize(plan.OperationKind), Sanitize(plan.Host), plan.Code, plan.Expires.UTC().Format(time.RFC3339))
 	for _, a := range plan.Actions {
 		def := Actions[a.Action]
-		fixed := ""
 		keys := make([]string, 0, len(a.Args))
 		for k := range a.Args {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
+		var values strings.Builder
 		for _, k := range keys {
-			fixed += fmt.Sprintf(" %s=%s", k, Sanitize(a.Args[k]))
+			fmt.Fprintf(&values, " %s=%s", k, Sanitize(a.Args[k]))
 		}
-		fmt.Fprintf(&b, "  %-22s x%d  [%s]%s\n      %s\n", a.Action, a.Max, def.Group, fixed, def.Describe)
+		fmt.Fprintf(&b, "  %-22s x%d  [%s]%s\n      %s\n", a.Action, a.Max, def.Group, values.String(), def.Describe)
 		if a.Why != "" {
 			fmt.Fprintf(&b, "      PMM says: %s\n", Sanitize(a.Why))
 		}

@@ -17,6 +17,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -26,6 +27,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -38,6 +40,7 @@ const usage = `pmm-operations: the host admin's command for what Operations may 
   setup --account <name> --elevation sudo|socket [--print-rules]
   grant <groups or preset> --for 4h | --until <RFC 3339 time> | --default | --permanent [--yes]
   approve <code> [--yes]          approve this host's part of one operation's plan
+  adopt [--yes]                   let the helper remove an install made without it
   requests                        list plans waiting for approval
   drop <grant id> | --all | --operation <id> | --group <group>
   status [--json]
@@ -55,9 +58,9 @@ presets: install, manage, upgrade, uninstall, all`
 var paths = operations.DefaultPaths
 
 func main() {
-	if len(os.Args) < 2 {
+	if len(os.Args) == 1 {
 		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+		os.Exit(operations.ExitUsage)
 	}
 	if os.Getuid() != 0 {
 		fail(errors.New("run it as root"))
@@ -77,6 +80,8 @@ func main() {
 		err = grant(args)
 	case "approve":
 		err = approve(args)
+	case "adopt":
+		err = adopt(args)
 	case "requests":
 		err = requests()
 	case "drop":
@@ -99,11 +104,25 @@ func main() {
 		err = expire()
 	default:
 		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+		os.Exit(operations.ExitUsage)
 	}
 	if err != nil {
 		fail(err)
 	}
+}
+
+// say writes one line of the command's answer to standard output.
+func say(args ...any) {
+	_, _ = fmt.Fprintln(os.Stdout, args...)
+}
+
+func sayf(format string, args ...any) {
+	_, _ = fmt.Fprintf(os.Stdout, format, args...)
+}
+
+// localTime shows t in the host's own time zone, which the admin at its terminal expects.
+func localTime(t time.Time, layout string) string {
+	return t.Local().Format(layout) //nolint:gosmopolitan
 }
 
 func checkTrusted(path string) error {
@@ -171,7 +190,7 @@ func setup(args []string) error {
 	if uid == 0 {
 		return errors.New("the service account must not be root")
 	}
-	grp, err := user.LookupGroupId(fmt.Sprint(gid))
+	grp, err := user.LookupGroupId(strconv.Itoa(gid))
 	if err != nil {
 		return err
 	}
@@ -186,7 +205,7 @@ func setup(args []string) error {
 		return err
 	}
 	if *printRules {
-		fmt.Print(operations.SudoRules(paths, &p))
+		sayf("%s", operations.SudoRules(paths, &p))
 		return nil
 	}
 	err = operations.PrepareLayout(paths, &p)
@@ -202,13 +221,13 @@ func setup(args []string) error {
 		return err
 	}
 	for name, body := range operations.Units(paths, grp.Name) {
-		err = os.WriteFile(filepath.Join(paths.SystemdDir, name), []byte(body), 0o644) //nolint:gosec
+		err = os.WriteFile(filepath.Join(paths.SystemdDir, name), []byte(body), 0o644) //nolint:gosec,mnd
 		if err != nil {
 			return err
 		}
 	}
 	for _, c := range [][]string{{"daemon-reload"}, {"enable", "--now", "pmm-operations.socket", "pmm-operations-expire.timer"}} {
-		out, err := exec.Command("systemctl", c...).CombinedOutput() //nolint:gosec
+		out, err := exec.CommandContext(context.Background(), "systemctl", c...).CombinedOutput() //nolint:gosec
 		if err != nil {
 			return fmt.Errorf("systemctl %s: %s", strings.Join(c, " "), out)
 		}
@@ -229,7 +248,8 @@ func setup(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Set up for %s (uid %d) through %s.\nHost key sha256 %s\nEvery group's ceiling is host; nothing is granted yet. Next: pmm-operations grant install --for 4h, or approve an operation's code.\n",
+	sayf("Set up for %s (uid %d) through %s.\nHost key sha256 %s\nEvery group's ceiling is host; nothing is granted yet. "+
+		"Next: pmm-operations grant install --for 4h, or approve an operation's code.\n",
 		*account, uid, *elevation, fingerprint)
 	return nil
 }
@@ -237,11 +257,11 @@ func setup(args []string) error {
 func writeSudoers(p *operations.Policy) error {
 	tmp := filepath.Join(filepath.Dir(paths.Sudoers), ".pmm-operations.tmp")
 	// sudo wants its rules 0440.
-	err := os.WriteFile(tmp, []byte(operations.SudoRules(paths, p)), 0o440) //nolint:gosec
+	err := os.WriteFile(tmp, []byte(operations.SudoRules(paths, p)), 0o440) //nolint:gosec,mnd
 	if err != nil {
 		return err
 	}
-	out, err := exec.Command("visudo", "-cf", tmp).CombinedOutput()
+	out, err := exec.CommandContext(context.Background(), "visudo", "-cf", tmp).CombinedOutput() //nolint:gosec
 	if err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("visudo rejects the rules: %s", out)
@@ -300,7 +320,7 @@ func grant(args []string) error {
 	if kind == operations.KindPermanent {
 		fmt.Fprintln(os.Stderr, "until you drop it. A permanent grant never ends by itself.")
 	} else {
-		fmt.Fprintf(os.Stderr, "until %s.\n", g.Ends.Local().Format(time.RFC1123))
+		fmt.Fprintf(os.Stderr, "until %s.\n", localTime(g.Ends, time.RFC1123))
 	}
 	if slices.Contains(groups, operations.GroupRemove) {
 		fmt.Fprintln(os.Stderr, "Warning: mongodb-remove deletes MongoDB packages, config and data folders the helper created.")
@@ -316,7 +336,7 @@ func grant(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("granted", g.ID)
+	say("granted", g.ID)
 	return nil
 }
 
@@ -383,7 +403,10 @@ func approve(args []string) error {
 	if !ask("\nApprove this host's part of the plan? It ends when the operation ends.", *yes) {
 		return errors.New("not approved")
 	}
-	err = audit(operations.AuditRecord{Event: "approve", GrantID: g.ID, OperationID: plan.OperationID, Result: "ok", Values: map[string]string{"code": code, "groups": groupList(g.Groups)}})
+	err = audit(operations.AuditRecord{
+		Event: "approve", GrantID: g.ID, OperationID: plan.OperationID, Result: "ok",
+		Values: map[string]string{"code": code, "groups": groupList(g.Groups)},
+	})
 	if err != nil {
 		return err
 	}
@@ -391,7 +414,53 @@ func approve(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("approved", g.ID)
+	say("approved", g.ID)
+	return nil
+}
+
+func adopt(args []string) error {
+	fs := flag.NewFlagSet("adopt", flag.ExitOnError)
+	yes := fs.Bool("yes", false, "do not ask")
+	_ = fs.Parse(args)
+	p, unlock, err := lockedPolicy()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	rec, err := operations.LoadRecords(paths)
+	if err != nil {
+		return err
+	}
+	a, err := operations.NewEngine().FindAdoption(context.Background(), p, rec)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "Operations install %s was made without the helper. After this, an approved uninstall may remove:\n", a.RunID)
+	for _, f := range a.Files {
+		fmt.Fprintln(os.Stderr, "  file    ", f)
+	}
+	for _, name := range a.Packages {
+		fmt.Fprintln(os.Stderr, "  package ", name)
+	}
+	for _, d := range a.Dirs {
+		fmt.Fprintln(os.Stderr, "  folder  ", d.Path, "and everything in it")
+	}
+	for _, s := range a.Skipped {
+		fmt.Fprintln(os.Stderr, "  kept    ", s)
+	}
+	if !ask("Hand these over to the helper? Nothing is removed now.", *yes) {
+		return errors.New("not adopted")
+	}
+	err = audit(operations.AuditRecord{Event: "adopt", Result: "ok", Values: map[string]string{"run_id": a.RunID}})
+	if err != nil {
+		return err
+	}
+	a.Apply(rec, time.Now().UTC())
+	err = operations.SaveRecords(paths, rec)
+	if err != nil {
+		return err
+	}
+	say("adopted", a.RunID)
 	return nil
 }
 
@@ -401,8 +470,8 @@ func requests() error {
 		return err
 	}
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".json") {
-			fmt.Println(operations.Sanitize(strings.TrimSuffix(e.Name(), ".json")))
+		if before, ok := strings.CutSuffix(e.Name(), ".json"); ok {
+			say(operations.Sanitize(before))
 		}
 	}
 	return nil
@@ -436,7 +505,7 @@ func drop(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("dropped %d grant(s) %s\n", len(dropped), strings.Join(dropped, " "))
+	sayf("dropped %d grant(s) %s\n", len(dropped), strings.Join(dropped, " "))
 	return nil
 }
 
@@ -461,8 +530,8 @@ func status(args []string) error {
 	if *asJSON {
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{"policy": p, "grants": grants, "now": now.UTC()})
 	}
-	fmt.Printf("Account %s (uid %d) through %s; path roots %s\n\n", p.Account, p.UID, p.Elevation, strings.Join(p.PathRoots, " "))
-	w := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
+	sayf("Account %s (uid %d) through %s; path roots %s\n\n", p.Account, p.UID, p.Elevation, strings.Join(p.PathRoots, " "))
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0) //nolint:mnd
 	_, _ = fmt.Fprintln(w, "GROUP\tCEILING\tLONGEST\tGRANTED")
 	for _, g := range operations.Groups {
 		var by []string
@@ -484,9 +553,9 @@ func describeGrant(g *operations.Grant) string {
 	case operations.KindPermanent:
 		return g.ID + " permanent"
 	case operations.KindOnce:
-		return fmt.Sprintf("%s once for operation %s, until %s", g.ID, g.Plan.OperationID, g.Ends.Local().Format(time.Stamp))
+		return fmt.Sprintf("%s once for operation %s, until %s", g.ID, g.Plan.OperationID, localTime(g.Ends, time.Stamp))
 	default:
-		return fmt.Sprintf("%s until %s", g.ID, g.Ends.Local().Format(time.Stamp))
+		return fmt.Sprintf("%s until %s", g.ID, localTime(g.Ends, time.Stamp))
 	}
 }
 
@@ -509,7 +578,7 @@ func changePolicy(event string, values map[string]string, change func(p *operati
 }
 
 func ceiling(args []string) error {
-	if len(args) != 2 {
+	if len(args) != 2 { //nolint:mnd
 		return errors.New("usage: pmm-operations ceiling <group> off|host|pmm")
 	}
 	g, c := operations.Group(args[0]), operations.Ceiling(args[1])
@@ -523,7 +592,7 @@ func ceiling(args []string) error {
 }
 
 func longest(args []string) error {
-	if len(args) != 2 {
+	if len(args) != 2 { //nolint:mnd
 		return errors.New("usage: pmm-operations longest <group> <duration>|once|permanent")
 	}
 	g := operations.Group(args[0])
@@ -552,7 +621,7 @@ func pathRoots(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println(strings.Join(p.PathRoots, "\n"))
+		say(strings.Join(p.PathRoots, "\n"))
 		return nil
 	}
 	if len(args) != 2 || (args[0] != "add" && args[0] != "remove") {
@@ -579,7 +648,7 @@ func rules() error {
 	if err != nil {
 		return err
 	}
-	fmt.Print(operations.SudoRules(paths, p))
+	sayf("%s", operations.SudoRules(paths, p))
 	return nil
 }
 
@@ -593,7 +662,7 @@ func show(args []string) {
 	slices.Sort(names)
 	for _, name := range names {
 		def := operations.Actions[name]
-		fmt.Printf("%s  [%s]\n  %s\n  needs root because %s\n", name, def.Group, def.Describe, def.Why)
+		sayf("%s  [%s]\n  %s\n  needs root because %s\n", name, def.Group, def.Describe, def.Why)
 	}
 }
 
@@ -609,7 +678,7 @@ func expire() error {
 		return err
 	}
 	if len(gone) > 0 {
-		fmt.Println("expired", strings.Join(gone, " "))
+		say("expired", strings.Join(gone, " "))
 	}
 	return nil
 }

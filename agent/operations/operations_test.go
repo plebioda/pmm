@@ -47,26 +47,26 @@ func (f *fakeRunner) Run(_ context.Context, _ time.Duration, name string, args .
 }
 
 type testHost struct {
-	t      *testing.T
+	t      testing.TB
 	e      *Engine
 	runner *fakeRunner
 	policy *Policy
 	now    time.Time
 }
 
-func newTestHost(t *testing.T) *testHost {
-	t.Helper()
-	root := t.TempDir()
+func newTestHost(tb testing.TB) *testHost {
+	tb.Helper()
+	root := tb.TempDir()
 	paths := NewPaths(root)
 	paths.RootUID = os.Getuid()
 	paths.RootGID = os.Getgid()
 	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 	p := DefaultPolicy("pmm-agent", os.Getuid(), os.Getgid(), ElevationSudo, now)
 	for _, d := range []string{"/etc", "/var/lib", "/var/log", "/run", "/usr/libexec"} {
-		require.NoError(t, os.MkdirAll(filepath.Join(root, d), 0o755))
+		require.NoError(tb, os.MkdirAll(filepath.Join(root, d), 0o755))
 	}
-	require.NoError(t, PrepareLayout(paths, &p))
-	require.NoError(t, SavePolicy(paths, &p))
+	require.NoError(tb, PrepareLayout(paths, &p))
+	require.NoError(tb, SavePolicy(paths, &p))
 	runner := &fakeRunner{isActive: "inactive"}
 	e := &Engine{
 		Paths:      paths,
@@ -74,7 +74,7 @@ func newTestHost(t *testing.T) *testHost {
 		Runner:     runner,
 		LookupUser: func(string) (int, int, error) { return os.Getuid(), os.Getgid(), nil },
 	}
-	return &testHost{t: t, e: e, runner: runner, policy: &p, now: now}
+	return &testHost{t: tb, e: e, runner: runner, policy: &p, now: now}
 }
 
 func (h *testHost) agent() Caller { return Caller{UID: h.policy.UID, Frontend: FrontendSudo} }
@@ -105,8 +105,8 @@ const freshConfig = "net:\n  bindIp: 127.0.0.1,10.0.0.5\n  port: 27017\nstorage:
 func TestDecodeStrict(t *testing.T) {
 	var r Request
 	require.NoError(t, DecodeStrict([]byte(`{"action":"service.start"}`), &r))
-	assert.ErrorContains(t, DecodeStrict([]byte(`{"action":"a","action":"b"}`), &r), "duplicate key action")
-	assert.ErrorContains(t, DecodeStrict([]byte(`{"action":"a","command":"sh"}`), &r), "unknown field")
+	require.ErrorContains(t, DecodeStrict([]byte(`{"action":"a","action":"b"}`), &r), "duplicate key action")
+	require.ErrorContains(t, DecodeStrict([]byte(`{"action":"a","command":"sh"}`), &r), "unknown field")
 	assert.ErrorContains(t, DecodeStrict([]byte(`{"action":"a"} {}`), &r), "data after the value")
 }
 
@@ -118,7 +118,8 @@ func TestSanitize(t *testing.T) {
 func TestCallerChecks(t *testing.T) {
 	h := newTestHost(t)
 	h.grant(KindFor, time.Hour, GroupService)
-	data, _ := json.Marshal(Request{Action: "service.restart"})
+	data, err := json.Marshal(Request{Action: "service.restart"})
+	require.NoError(t, err)
 	resp := h.e.Handle(t.Context(), Envelope{Verb: VerbRun, Group: GroupService, Request: data}, Caller{UID: h.policy.UID + 1, Frontend: FrontendSudo})
 	assert.True(t, resp.Refused)
 	assert.Contains(t, resp.Error, "is not the service account")
@@ -167,11 +168,11 @@ func TestCeilingAndLongestApplyToExistingGrants(t *testing.T) {
 func TestNewStandingGrantLimits(t *testing.T) {
 	h := newTestHost(t)
 	_, err := NewStandingGrant(h.policy, []Group{GroupPackages}, KindFor, 48*time.Hour, time.Time{}, h.now, "root")
-	assert.ErrorContains(t, err, "at most 24h0m0s")
+	require.ErrorContains(t, err, "at most 24h0m0s")
 	_, err = NewStandingGrant(h.policy, []Group{GroupRemove}, KindFor, time.Hour, time.Time{}, h.now, "root")
-	assert.ErrorContains(t, err, "only once per operation")
+	require.ErrorContains(t, err, "only once per operation")
 	_, err = NewStandingGrant(h.policy, []Group{GroupService}, KindPermanent, 0, time.Time{}, h.now, "root")
-	assert.ErrorContains(t, err, "at most 720h0m0s")
+	require.ErrorContains(t, err, "at most 720h0m0s")
 	groups, err := ResolveGroups([]string{"install"})
 	require.NoError(t, err)
 	assert.Equal(t, []Group{GroupService, GroupConfig, GroupPackages}, groups)
@@ -211,12 +212,12 @@ func TestOnceGrantAllowsExactlyThePlan(t *testing.T) {
 func TestValidatePlan(t *testing.T) {
 	now := time.Now()
 	p := &Plan{Code: "7Q4M-2KXD", OperationID: "op", Expires: now.Add(25 * time.Hour), Actions: []PlanAction{{Action: "service.start", Max: 1}}}
-	assert.ErrorContains(t, ValidatePlan(p, now), "longer than")
+	require.ErrorContains(t, ValidatePlan(p, now), "longer than")
 	p.Expires = now.Add(time.Hour)
 	p.Actions[0].Action = "shell.run"
-	assert.ErrorContains(t, ValidatePlan(p, now), "unknown action")
+	require.ErrorContains(t, ValidatePlan(p, now), "unknown action")
 	p.Actions[0] = PlanAction{Action: "dirs.create", Args: map[string]string{"command": "x"}, Max: 1}
-	assert.ErrorContains(t, ValidatePlan(p, now), "unknown value command")
+	require.ErrorContains(t, ValidatePlan(p, now), "unknown value command")
 	p.Code = "7Q4M-2KXI"
 	assert.ErrorContains(t, ValidatePlan(p, now), "code is malformed")
 }
@@ -272,7 +273,8 @@ func TestConfigWrite(t *testing.T) {
 	assert.True(t, rec.Files[h.e.Paths.MongodConfig].Created)
 
 	for name, cfg := range map[string]string{
-		"not on the allowlist":    freshConfig + "setParameter:\n  enableLocalhostAuthBypass: true\n",
+		"not on the allowlist":    freshConfig + "setParameter:\n  enableTestCommands: true\n",
+		"can only be false":       freshConfig + "setParameter:\n  enableLocalhostAuthBypass: true\n",
 		"outside the host's path": strings.Replace(freshConfig, "/var/lib/mongo", "/etc/cron.d", 1),
 		"repeats the key":         freshConfig + "net:\n  port: 1\n",
 		"anchor, alias or tag":    "net: &a\n  port: 1\nstorage: *a\n",
@@ -292,9 +294,14 @@ func TestConfigSecurityChangeNeedsPlan(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dbPath, 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(dbPath, "WiredTiger"), []byte("x"), 0o600))
 
-	withAuth := freshConfig + "security:\n  authorization: enabled\n  keyFile: /etc/mongod.key\n"
+	withAuth := freshConfig + "security:\n  authorization: enabled\n  keyFile: /etc/mongod.key\n" +
+		"setParameter:\n  enableLocalhostAuthBypass: false\n"
 	resp := h.run(GroupConfig, Request{Action: "config.write", OperationID: "op-1", Args: map[string]string{"sha256": h.payload(withAuth)}})
 	require.True(t, resp.OK, "turning authorization on is allowed under a standing grant: %s", resp.Error)
+
+	reopened := strings.Replace(withAuth, "setParameter:\n  enableLocalhostAuthBypass: false\n", "", 1)
+	resp = h.run(GroupConfig, Request{Action: "config.write", OperationID: "op-2", Args: map[string]string{"sha256": h.payload(reopened)}})
+	assert.True(t, resp.Refused, "opening the localhost exception again needs a plan")
 
 	open := strings.Replace(withAuth, "authorization: enabled", "authorization: disabled", 1)
 	resp = h.run(GroupConfig, Request{Action: "config.write", OperationID: "op-2", Args: map[string]string{"sha256": h.payload(open)}})
@@ -476,9 +483,9 @@ func TestSudoRulesAreExact(t *testing.T) {
 }
 
 func TestPathRootValidation(t *testing.T) {
-	assert.NoError(t, ValidatePathRoot("/data/mongo"))
-	assert.Error(t, ValidatePathRoot("/var/lib"))
-	assert.Error(t, ValidatePathRoot("/usr/local/percona/pmm"))
-	assert.Error(t, ValidatePathRoot("/etc/mongo"))
+	require.NoError(t, ValidatePathRoot("/data/mongo"))
+	require.Error(t, ValidatePathRoot("/var/lib"))
+	require.Error(t, ValidatePathRoot("/usr/local/percona/pmm"))
+	require.Error(t, ValidatePathRoot("/etc/mongo"))
 	assert.Error(t, ValidatePathRoot("relative"))
 }

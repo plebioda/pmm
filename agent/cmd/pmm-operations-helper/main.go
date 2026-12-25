@@ -55,7 +55,11 @@ func main() {
 	resp, code := operations.FrontEnd(operations.DefaultPaths, verb, group, os.Stdin)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(resp)
+	err := enc.Encode(resp)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pmm-operations helper:", err)
+		os.Exit(operations.ExitFailed)
+	}
 	if !resp.OK {
 		fmt.Fprintln(os.Stderr, "pmm-operations helper:", resp.Error)
 	}

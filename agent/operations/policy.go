@@ -16,6 +16,7 @@ package operations
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -64,10 +65,10 @@ func DefaultPolicy(account string, uid, gid int, elevation string, now time.Time
 // Validate refuses a policy with unknown groups or values.
 func (p *Policy) Validate() error {
 	if p.Account == "" || p.UID <= 0 {
-		return fmt.Errorf("policy names no service account")
+		return errors.New("policy names no service account")
 	}
 	if p.Elevation != ElevationSudo && p.Elevation != ElevationSocket {
-		return fmt.Errorf("policy elevation must be sudo or socket")
+		return errors.New("policy elevation must be sudo or socket")
 	}
 	for _, g := range Groups {
 		switch p.Ceilings[g] {
@@ -81,7 +82,7 @@ func (p *Policy) Validate() error {
 		}
 	}
 	if len(p.Ceilings) != len(Groups) || len(p.Longest) != len(Groups) {
-		return fmt.Errorf("policy names unknown groups")
+		return errors.New("policy names unknown groups")
 	}
 	_, err := time.ParseDuration(p.DefaultLength)
 	if err != nil {
@@ -113,7 +114,7 @@ func ParseLongest(s string) (LongestLimit, error) {
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil || d <= 0 {
-		return LongestLimit{}, fmt.Errorf("must be once, permanent or a duration such as 720h")
+		return LongestLimit{}, errors.New("must be once, permanent or a duration such as 720h")
 	}
 	return LongestLimit{Duration: d}, nil
 }
@@ -146,7 +147,7 @@ func ValidatePathRoot(r string) error {
 
 // LoadPolicy reads the policy, refusing one that is not root-owned or not valid.
 func LoadPolicy(paths Paths) (*Policy, string, error) {
-	data, _, err := readSecure(paths.Policy, paths.RootUID, maxPolicyBytes, false)
+	data, err := readSecure(paths.Policy, paths.RootUID, maxPolicyBytes, false)
 	if err != nil {
 		return nil, "", fmt.Errorf("no usable policy: %w", err)
 	}
@@ -172,5 +173,5 @@ func SavePolicy(paths Paths, p *Policy) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(paths.Policy, append(data, '\n'), 0o640, paths.RootUID, p.GID)
+	return writeAtomic(paths.Policy, append(data, '\n'), modeGroup, paths.RootUID, p.GID)
 }

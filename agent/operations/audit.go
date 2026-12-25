@@ -51,7 +51,7 @@ func Audit(paths Paths, rec AuditRecord) error {
 		return err
 	}
 	line = append(line, '\n')
-	fd, err := unix.Open(paths.Audit, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	fd, err := unix.Open(paths.Audit, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, modePrivate)
 	if err != nil {
 		return fmt.Errorf("audit file: %w", err)
 	}

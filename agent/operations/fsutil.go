@@ -34,7 +34,7 @@ func sha256Hex(data []byte) string {
 }
 
 func randomID() string {
-	b := make([]byte, 8)
+	b := make([]byte, randomIDBytes)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
@@ -76,47 +76,47 @@ func CheckTrustedChain(path string, rootUID int) error {
 }
 
 // readSecure reads a regular file owned by uid with one link and at most limit bytes, without following links.
-func readSecure(path string, uid int, limit int64, private bool) ([]byte, unix.Stat_t, error) {
+func readSecure(path string, uid int, limit int64, private bool) ([]byte, error) {
 	var st unix.Stat_t
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, st, fmt.Errorf("open %s: %w", path, err)
+		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
 	f := os.NewFile(uintptr(fd), path)
 	defer f.Close() //nolint:errcheck
 	err = unix.Fstat(fd, &st)
 	if err != nil {
-		return nil, st, err
+		return nil, err
 	}
 	switch {
 	case st.Mode&unix.S_IFMT != unix.S_IFREG:
-		return nil, st, fmt.Errorf("%s is not a regular file", path)
+		return nil, fmt.Errorf("%s is not a regular file", path)
 	case int(st.Uid) != uid:
-		return nil, st, fmt.Errorf("%s has the wrong owner", path)
+		return nil, fmt.Errorf("%s has the wrong owner", path)
 	case st.Nlink != 1:
-		return nil, st, fmt.Errorf("%s has more than one link", path)
+		return nil, fmt.Errorf("%s has more than one link", path)
 	case private && st.Mode&0o077 != 0:
-		return nil, st, fmt.Errorf("%s is accessible to group or others", path)
+		return nil, fmt.Errorf("%s is accessible to group or others", path)
 	case !private && st.Mode&0o022 != 0:
-		return nil, st, fmt.Errorf("%s is writable by group or others", path)
+		return nil, fmt.Errorf("%s is writable by group or others", path)
 	case st.Size > limit:
-		return nil, st, fmt.Errorf("%s is larger than %d bytes", path, limit)
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, limit)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, st, err
+		return nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, st, fmt.Errorf("%s is larger than %d bytes", path, limit)
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, limit)
 	}
-	return data, st, nil
+	return data, nil
 }
 
 // writeAtomic replaces path with data through a new file in the same folder and a rename.
 func writeAtomic(path string, data []byte, mode os.FileMode, uid, gid int) error {
 	dir := filepath.Dir(path)
 	tmp := filepath.Join(dir, "."+filepath.Base(path)+".pmm-operations-"+randomID())
-	fd, err := unix.Open(tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	fd, err := unix.Open(tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, modePrivate)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", tmp, err)
 	}
@@ -158,7 +158,7 @@ func writeAtomic(path string, data []byte, mode os.FileMode, uid, gid int) error
 }
 
 func syncDir(dir string) error {
-	d, err := os.Open(dir)
+	d, err := os.Open(dir) //nolint:gosec
 	if err != nil {
 		return err
 	}
@@ -207,7 +207,7 @@ type Created struct {
 
 // createDirs creates path below base through open handles without following links; folders above root
 // must be root-owned and not writable by others, and folders it creates get uid:gid and mode 0750.
-func createDirs(base, path, root string, rootUID, uid, gid int) ([]Created, error) {
+func createDirs(base, path, root string, rootUID, uid, gid int) ([]Created, error) { //nolint:gocognit
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	rootDepth := len(strings.Split(strings.TrimPrefix(root, "/"), "/"))
 	if base == "" {
@@ -218,26 +218,27 @@ func createDirs(base, path, root string, rootUID, uid, gid int) ([]Created, erro
 		return nil, err
 	}
 	var created []Created
-	cur := strings.TrimSuffix(base, "/")
+	var cur strings.Builder
+	cur.WriteString(strings.TrimSuffix(base, "/"))
 	for i, part := range parts {
 		if part == "" || part == "." || part == ".." {
 			_ = unix.Close(fd)
 			return created, fmt.Errorf("invalid path %s", path)
 		}
-		cur += "/" + part
+		cur.WriteString("/" + part)
 		next, err := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if errors.Is(err, unix.ENOENT) && i+1 >= rootDepth {
-			err = unix.Mkdirat(fd, part, 0o750)
+			err = unix.Mkdirat(fd, part, modeFolder)
 			if err != nil {
 				_ = unix.Close(fd)
-				return created, fmt.Errorf("create %s: %w", cur, err)
+				return created, fmt.Errorf("create %s: %w", cur.String(), err)
 			}
 			next, err = unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 			if err == nil {
 				err = unix.Fchown(next, uid, gid)
 			}
 			if err == nil {
-				err = unix.Fchmod(next, 0o750)
+				err = unix.Fchmod(next, modeFolder)
 			}
 			var st unix.Stat_t
 			if err == nil {
@@ -245,12 +246,12 @@ func createDirs(base, path, root string, rootUID, uid, gid int) ([]Created, erro
 			}
 			if err != nil {
 				_ = unix.Close(fd)
-				return created, fmt.Errorf("prepare %s: %w", cur, err)
+				return created, fmt.Errorf("prepare %s: %w", cur.String(), err)
 			}
-			created = append(created, Created{Path: cur, Dev: st.Dev, Ino: st.Ino})
+			created = append(created, Created{Path: cur.String(), Dev: st.Dev, Ino: st.Ino})
 		} else if err != nil {
 			_ = unix.Close(fd)
-			return created, fmt.Errorf("open %s: %w", cur, err)
+			return created, fmt.Errorf("open %s: %w", cur.String(), err)
 		}
 		_ = unix.Close(fd)
 		fd = next
@@ -262,15 +263,35 @@ func createDirs(base, path, root string, rootUID, uid, gid int) ([]Created, erro
 		}
 		if i+1 < rootDepth && (int(st.Uid) != rootUID || st.Mode&0o002 != 0) {
 			_ = unix.Close(fd)
-			return created, fmt.Errorf("%s is not root-owned or is writable by others", cur)
+			return created, fmt.Errorf("%s is not root-owned or is writable by others", cur.String())
 		}
 		if i+1 >= rootDepth && int(st.Uid) != rootUID && int(st.Uid) != uid {
 			_ = unix.Close(fd)
-			return created, fmt.Errorf("%s belongs to another account", cur)
+			return created, fmt.Errorf("%s belongs to another account", cur.String())
 		}
 	}
 	_ = unix.Close(fd)
 	return created, nil
+}
+
+// openDirNoLinks opens the folder at path below base, refusing any link on the way.
+func openDirNoLinks(base, path string) (int, error) {
+	if base == "" {
+		base = "/"
+	}
+	fd, err := unix.Open(base, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	for part := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
+		next, err := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		_ = unix.Close(fd)
+		if err != nil {
+			return -1, err
+		}
+		fd = next
+	}
+	return fd, nil
 }
 
 // removeTree deletes folder c through open handles while it is still the folder that was created.
@@ -307,7 +328,7 @@ func removeTree(c Created) error {
 }
 
 func emptyDir(fd int, dev uint64, depth int) error {
-	if depth > 64 {
+	if depth > maxFolderDepth {
 		return errors.New("folder tree too deep")
 	}
 	dup, err := unix.Dup(fd)

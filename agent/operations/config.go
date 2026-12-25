@@ -25,6 +25,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// localhostExceptionKey is mongod's switch for letting an unauthenticated local client create the first user.
+const localhostExceptionKey = "setParameter.enableLocalhostAuthBypass"
+
 var configAllowlist = []string{
 	"net.bindIp", "net.bindIpAll", "net.port", "net.ipv6", "net.maxIncomingConnections",
 	"net.unixDomainSocket.enabled", "net.unixDomainSocket.pathPrefix", "net.unixDomainSocket.filePermissions",
@@ -35,12 +38,14 @@ var configAllowlist = []string{
 	"systemLog.destination", "systemLog.path", "systemLog.logAppend", "systemLog.logRotate", "systemLog.verbosity",
 	"systemLog.quiet", "systemLog.timeStampFormat",
 	"operationProfiling.mode", "operationProfiling.slowOpThresholdMs", "operationProfiling.slowOpSampleRate",
+	localhostExceptionKey,
 }
 
 var securityKeys = []string{
 	"net.bindIp", "net.bindIpAll", "net.port", "net.unixDomainSocket.enabled", "net.unixDomainSocket.pathPrefix",
 	"net.unixDomainSocket.filePermissions", "storage.dbPath", "storage.engine", "security.authorization",
 	"security.keyFile", "security.clusterAuthMode", "security.javascriptEnabled", "replication.replSetName",
+	localhostExceptionKey,
 }
 
 var pidFiles = []string{"/var/run/mongod.pid", "/run/mongod.pid"}
@@ -80,7 +85,7 @@ func parseYAMLConfig(data []byte, allowlist bool) (map[string]string, error) {
 }
 
 func flatten(n *yaml.Node, prefix string, depth int, allowlist bool, out map[string]string) error {
-	if depth > 6 {
+	if depth > maxConfigDepth {
 		return errors.New("config is nested too deeply")
 	}
 	if n.Anchor != "" || n.Kind == yaml.AliasNode || n.Style&yaml.TaggedStyle != 0 {
@@ -124,8 +129,8 @@ func flatten(n *yaml.Node, prefix string, depth int, allowlist bool, out map[str
 	}
 }
 
-// checkConfigPaths refuses a config whose folders and files lie outside the host's path roots.
-func checkConfigPaths(cfg map[string]string, roots []string, keyFile string) error {
+// checkConfigValues refuses a config whose folders and files lie outside the host's path roots, or that opens the localhost exception.
+func checkConfigValues(cfg map[string]string, roots []string, keyFile string) error {
 	if v, ok := cfg["storage.dbPath"]; ok && underRoot(v, roots) == "" {
 		return fmt.Errorf("storage.dbPath %s is outside the host's path roots %s", Sanitize(v), strings.Join(roots, " "))
 	}
@@ -141,6 +146,9 @@ func checkConfigPaths(cfg map[string]string, roots []string, keyFile string) err
 	if v, ok := cfg["security.keyFile"]; ok && v != keyFile {
 		return fmt.Errorf("security.keyFile must be %s", keyFile)
 	}
+	if v, ok := cfg[localhostExceptionKey]; ok && v != "false" {
+		return fmt.Errorf("%s can only be false", localhostExceptionKey)
+	}
 	if v, ok := cfg["net.unixDomainSocket.pathPrefix"]; ok && v != "/tmp" && underRoot(v, roots) == "" {
 		return errors.New("net.unixDomainSocket.pathPrefix must be /tmp or under the host's path roots")
 	}
@@ -148,7 +156,7 @@ func checkConfigPaths(cfg map[string]string, roots []string, keyFile string) err
 }
 
 // securityChange lists the security-related keys that differ between two configs, and reports
-// whether the change only turns authorization and the keyFile on.
+// whether the change only turns authorization and the keyFile on, or the localhost exception off.
 func securityChange(before, after map[string]string, keyFile string) ([]string, bool) {
 	var changed []string
 	tightening := true
@@ -162,6 +170,7 @@ func securityChange(before, after map[string]string, keyFile string) ([]string, 
 		switch {
 		case k == "security.authorization" && !inBefore && a == "enabled":
 		case k == "security.keyFile" && !inBefore && a == keyFile:
+		case k == localhostExceptionKey && a == "false":
 		default:
 			tightening = false
 		}

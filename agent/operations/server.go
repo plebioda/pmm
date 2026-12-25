@@ -24,7 +24,6 @@ import (
 	"net"
 	"os"
 	"strconv"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -63,7 +62,7 @@ func Serve(ctx context.Context, e *Engine, conn *os.File) error {
 				caller = Caller{UID: *env.CallerUID, Frontend: FrontendSudo}
 			}
 		}
-		ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 		defer cancel()
 		resp = e.Handle(ctx, env, caller)
 	}
@@ -82,7 +81,7 @@ func Forward(paths Paths, env Envelope) (Response, error) {
 	if err != nil {
 		return resp, err
 	}
-	conn, err := net.DialTimeout("unix", paths.Socket, 10*time.Second)
+	conn, err := (&net.Dialer{Timeout: dialTimeout}).DialContext(context.Background(), "unix", paths.Socket)
 	if err != nil {
 		return resp, fmt.Errorf("the executor socket %s: %w", paths.Socket, err)
 	}
@@ -91,7 +90,7 @@ func Forward(paths Paths, env Envelope) (Response, error) {
 	if err != nil {
 		return resp, err
 	}
-	answer, err := io.ReadAll(io.LimitReader(conn, 1<<20))
+	answer, err := io.ReadAll(io.LimitReader(conn, maxAnswerBytes))
 	if err != nil {
 		return resp, err
 	}
@@ -100,6 +99,34 @@ func Forward(paths Paths, env Envelope) (Response, error) {
 		return resp, fmt.Errorf("executor answer: %w", err)
 	}
 	return resp, nil
+}
+
+// identifySudoCaller names the account behind sudo in env; running as root itself needs no name.
+func identifySudoCaller(paths Paths, env *Envelope) error {
+	self, err := os.Executable()
+	if err == nil {
+		err = CheckTrustedChain(self, paths.RootUID)
+	}
+	if err != nil {
+		return refuse("the helper is not safely installed: %s", err)
+	}
+	sudoUID := os.Getenv("SUDO_UID")
+	if sudoUID == "" {
+		return nil
+	}
+	uid, err := strconv.Atoi(sudoUID)
+	if err != nil {
+		return refuse("SUDO_UID is malformed")
+	}
+	p, _, err := LoadPolicy(paths)
+	if err != nil {
+		return refuse("no usable policy: %s", err)
+	}
+	if uid != p.UID {
+		return refuse("caller uid %d is not the service account %s", uid, p.Account)
+	}
+	env.CallerUID, env.Frontend = &uid, FrontendSudo
+	return nil
 }
 
 // FrontEnd runs one fixed command line: it identifies the caller, refuses one that is not the
@@ -114,26 +141,9 @@ func FrontEnd(paths Paths, verb string, group Group, stdin io.Reader) (Response,
 		env.Request = data
 	}
 	if os.Geteuid() == 0 {
-		self, err := os.Executable()
-		if err == nil {
-			err = CheckTrustedChain(self, paths.RootUID)
-		}
+		err := identifySudoCaller(paths, &env)
 		if err != nil {
-			return failed(refuse("the helper is not safely installed: %s", err)), ExitRefused
-		}
-		if sudoUID := os.Getenv("SUDO_UID"); sudoUID != "" {
-			uid, err := strconv.Atoi(sudoUID)
-			if err != nil {
-				return failed(refuse("SUDO_UID is malformed")), ExitRefused
-			}
-			p, _, err := LoadPolicy(paths)
-			if err != nil {
-				return failed(refuse("no usable policy: %s", err)), ExitRefused
-			}
-			if uid != p.UID {
-				return failed(refuse("caller uid %d is not the service account %s", uid, p.Account)), ExitRefused
-			}
-			env.CallerUID, env.Frontend = &uid, FrontendSudo
+			return failed(err), ExitRefused
 		}
 	}
 	resp, err := Forward(paths, env)

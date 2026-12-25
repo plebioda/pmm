@@ -178,7 +178,7 @@ func SaveGrant(paths Paths, g *Grant) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(grantPath(paths, g.ID), append(data, '\n'), 0o600, paths.RootUID, paths.RootGID)
+	return writeAtomic(grantPath(paths, g.ID), append(data, '\n'), modePrivate, paths.RootUID, paths.RootGID)
 }
 
 // LoadGrants reads every grant; a grant file that is not root-owned or not valid is an error.
@@ -196,7 +196,7 @@ func LoadGrants(paths Paths) ([]*Grant, error) {
 		if !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		data, _, err := readSecure(filepath.Join(paths.Grants, e.Name()), paths.RootUID, maxGrantBytes, true)
+		data, err := readSecure(filepath.Join(paths.Grants, e.Name()), paths.RootUID, maxGrantBytes, true)
 		if err != nil {
 			return nil, err
 		}

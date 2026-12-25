@@ -49,8 +49,11 @@ type CheckResult struct {
 	PathRoots    []string          `json:"path_roots,omitempty"`
 	Granted      []Group           `json:"granted"`
 	Grants       []GrantSummary    `json:"grants"`
-	Host         string            `json:"host"`
-	Now          time.Time         `json:"now"`
+	// Unrecorded says an Operations install is on the host that the helper's records do not hold.
+	Unrecorded bool           `json:"unrecorded,omitempty"`
+	History    []HistoryEntry `json:"history,omitempty"`
+	Host       string         `json:"host"`
+	Now        time.Time      `json:"now"`
 }
 
 func (e *Engine) check(c Caller, p *Policy, policyHash string, policyErr error) *CheckResult {
@@ -74,6 +77,13 @@ func (e *Engine) check(c Caller, p *Policy, policyHash string, policyErr error) 
 	}
 	res.PolicySHA256, res.Account, res.Elevation = policyHash, p.Account, p.Elevation
 	res.Ceilings, res.Longest, res.PathRoots = p.Ceilings, p.Longest, p.PathRoots
+	rec, err := LoadRecords(e.Paths)
+	if err == nil {
+		_, recorded := rec.Files[e.Paths.Marker]
+		res.Unrecorded = !recorded && pathExists(e.Paths.Marker)
+	}
+	// The history is information only, so an unreadable audit file does not hide the grants.
+	res.History, _ = History(e.Paths)
 	grants, err := LoadGrants(e.Paths)
 	if err != nil {
 		res.PolicyError = "grants: " + err.Error()
@@ -104,11 +114,12 @@ func (e *Engine) check(c Caller, p *Policy, policyHash string, policyErr error) 
 	return res
 }
 
-func (e *Engine) lookup(name string) (int, int, error) {
+// mongodAccount returns the uid and gid mongod runs as.
+func (e *Engine) mongodAccount() (int, int, error) {
 	if e.LookupUser != nil {
-		return e.LookupUser(name)
+		return e.LookupUser(mongodUser)
 	}
-	return LookupUser(name)
+	return LookupUser(mongodUser)
 }
 
 // LookupUser returns an account's uid and primary gid.

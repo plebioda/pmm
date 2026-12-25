@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -32,6 +33,7 @@ type FileRecord struct {
 // DirRecord is a folder the helper created.
 type DirRecord struct {
 	Created
+
 	OperationID string    `json:"operation_id,omitempty"`
 	Time        time.Time `json:"time"`
 }
@@ -44,10 +46,16 @@ type Records struct {
 	Dirs              []DirRecord           `json:"dirs,omitempty"`
 }
 
+// addDir records a folder, replacing an older record of the same path.
+func (r *Records) addDir(d DirRecord) {
+	r.Dirs = slices.DeleteFunc(r.Dirs, func(old DirRecord) bool { return old.Path == d.Path })
+	r.Dirs = append(r.Dirs, d)
+}
+
 // LoadRecords reads the records; a missing file means nothing was changed yet.
 func LoadRecords(paths Paths) (*Records, error) {
 	r := &Records{Files: make(map[string]FileRecord)}
-	data, _, err := readSecure(paths.Records, paths.RootUID, maxGrantBytes, true)
+	data, err := readSecure(paths.Records, paths.RootUID, maxGrantBytes, true)
 	if errors.Is(err, os.ErrNotExist) || (err != nil && !pathExists(paths.Records)) {
 		return r, nil
 	}
@@ -70,5 +78,5 @@ func SaveRecords(paths Paths, r *Records) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(paths.Records, append(data, '\n'), 0o600, paths.RootUID, paths.RootGID)
+	return writeAtomic(paths.Records, append(data, '\n'), modePrivate, paths.RootUID, paths.RootGID)
 }

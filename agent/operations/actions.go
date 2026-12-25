@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -127,7 +128,7 @@ func serviceDef(verb, describe string) *ActionDef {
 	return &ActionDef{
 		Group: GroupService, Describe: describe, Why: "systemd units are root's to control",
 		run: func(x *actionCtx, _ map[string]string) (*Receipt, error) {
-			out, err := x.runCmd(3*time.Minute, "systemctl", verb, mongodUnit)
+			out, err := x.runCmd(serviceCommand, "systemctl", verb, mongodUnit)
 			return &Receipt{Output: out}, err
 		},
 	}
@@ -183,19 +184,19 @@ func releaseLine(x *actionCtx, args map[string]string) (*Receipt, error) {
 		switch packageFamily() {
 		case "deb":
 			deb := filepath.Join(x.paths().StateDir, "percona-release-"+randomID()+".deb")
-			o, err := x.runCmd(2*time.Minute, "curl", "-fsSL", "--proto", "=https", "-o", deb, perconaDebURL)
+			o, err := x.runCmd(packageCommand, "curl", "-fsSL", "--proto", "=https", "-o", deb, perconaDebURL)
 			out.WriteString(o)
 			if err != nil {
 				return &Receipt{Output: out.String()}, err
 			}
-			o, err = x.runCmd(2*time.Minute, "dpkg", "-i", deb)
+			o, err = x.runCmd(packageCommand, "dpkg", "-i", deb)
 			_ = os.Remove(deb)
 			out.WriteString(o)
 			if err != nil {
 				return &Receipt{Output: out.String()}, err
 			}
 		case "rpm":
-			o, err := x.runCmd(5*time.Minute, "dnf", "install", "-y", perconaRpmURL)
+			o, err := x.runCmd(packageCommand, "dnf", "install", "-y", perconaRpmURL)
 			out.WriteString(o)
 			if err != nil {
 				return &Receipt{Output: out.String()}, err
@@ -204,17 +205,17 @@ func releaseLine(x *actionCtx, args map[string]string) (*Receipt, error) {
 			return nil, errors.New("no apt-get or dnf on this host")
 		}
 	}
-	o, err := x.runCmd(5*time.Minute, "percona-release", "setup", "-y", line)
+	o, err := x.runCmd(repositorySetup, "percona-release", "setup", "-y", line)
 	out.WriteString(o)
 	return &Receipt{Output: out.String(), Values: map[string]string{"line": line}}, err
 }
 
-func installedPSMDB(x *actionCtx, family string) ([]string, error) {
+func installedPSMDB(x *actionCtx, family string) []string {
 	var names []string
 	switch family {
 	case "deb":
 		out, _ := x.runCmd(time.Minute, "dpkg-query", "-W", "-f", "${Package} ${db:Status-Abbrev}\n")
-		for _, l := range strings.Split(out, "\n") {
+		for l := range strings.SplitSeq(out, "\n") {
 			f := strings.Fields(l)
 			if len(f) >= 2 && strings.HasPrefix(f[1], "ii") && psmdbPackageRE.MatchString(f[0]) {
 				names = append(names, f[0])
@@ -222,13 +223,13 @@ func installedPSMDB(x *actionCtx, family string) ([]string, error) {
 		}
 	case "rpm":
 		out, _ := x.runCmd(time.Minute, "rpm", "-qa", "--qf", "%{NAME}\n")
-		for _, n := range strings.Split(out, "\n") {
+		for n := range strings.SplitSeq(out, "\n") {
 			if psmdbPackageRE.MatchString(n) {
 				names = append(names, n)
 			}
 		}
 	}
-	return names, nil
+	return names
 }
 
 func installPackages(x *actionCtx, args map[string]string) (*Receipt, error) {
@@ -238,10 +239,7 @@ func installPackages(x *actionCtx, args map[string]string) (*Receipt, error) {
 		return nil, err
 	}
 	family := packageFamily()
-	before, err := installedPSMDB(x, family)
-	if err != nil {
-		return nil, err
-	}
+	before := installedPSMDB(x, family)
 	spec := "percona-server-mongodb"
 	var out strings.Builder
 	switch family {
@@ -249,11 +247,11 @@ func installPackages(x *actionCtx, args map[string]string) (*Receipt, error) {
 		if version != "" {
 			spec += "=" + version
 		}
-		dry, err := x.runCmd(5*time.Minute, "apt-get", "-s", "install", "--no-install-recommends", spec)
+		dry, err := x.runCmd(packageCommand, "apt-get", "-s", "install", "--no-install-recommends", spec)
 		if err != nil {
 			return &Receipt{Output: dry}, err
 		}
-		for _, l := range strings.Split(dry, "\n") {
+		for l := range strings.SplitSeq(dry, "\n") {
 			if m := aptRemoveLine.FindStringSubmatch(l); m != nil {
 				return &Receipt{Output: dry}, refuse("the install would remove %s; refused", m[2])
 			}
@@ -261,7 +259,7 @@ func installPackages(x *actionCtx, args map[string]string) (*Receipt, error) {
 				return &Receipt{Output: dry}, refuse("the install would upgrade %s, which is not part of PSMDB; refused", m[1])
 			}
 		}
-		o, err := x.runCmd(15*time.Minute, "apt-get", "install", "-y", "--no-install-recommends",
+		o, err := x.runCmd(packageInstall, "apt-get", "install", "-y", "--no-install-recommends",
 			"-o", "Dpkg::Options::=--force-confold", spec)
 		out.WriteString(o)
 		if err != nil {
@@ -271,7 +269,7 @@ func installPackages(x *actionCtx, args map[string]string) (*Receipt, error) {
 		if version != "" {
 			spec += "-" + version
 		}
-		o, err := x.runCmd(15*time.Minute, "dnf", "install", "-y", "--setopt=install_weak_deps=False", spec)
+		o, err := x.runCmd(packageInstall, "dnf", "install", "-y", "--setopt=install_weak_deps=False", spec)
 		out.WriteString(o)
 		if err != nil {
 			return &Receipt{Output: out.String()}, err
@@ -279,11 +277,7 @@ func installPackages(x *actionCtx, args map[string]string) (*Receipt, error) {
 	default:
 		return nil, errors.New("no apt-get or dnf on this host")
 	}
-	after, err := installedPSMDB(x, family)
-	if err != nil {
-		return nil, err
-	}
-	for _, n := range after {
+	for _, n := range installedPSMDB(x, family) {
 		if !slices.Contains(before, n) && !slices.Contains(x.rec.Packages, n) {
 			x.rec.Packages = append(x.rec.Packages, n)
 		}
@@ -299,7 +293,7 @@ func readPayload(x *actionCtx, sum string, limit int64) ([]byte, error) {
 	if !sha256Pattern.MatchString(sum) {
 		return nil, refuse("sha256 must be 64 lowercase hex digits")
 	}
-	data, _, err := readSecure(filepath.Join(x.paths().Payloads, sum), x.policy.UID, limit, true)
+	data, err := readSecure(filepath.Join(x.paths().Payloads, sum), x.policy.UID, limit, true)
 	if err != nil {
 		return nil, refuse("payload: %s", err)
 	}
@@ -334,7 +328,7 @@ func keepOriginal(x *actionCtx, path string) error {
 			return err
 		}
 		r.Kept = filepath.Join(x.paths().Kept, filepath.Base(path)+"-"+randomID())
-		err = writeAtomic(r.Kept, data, 0o600, x.paths().RootUID, x.paths().RootGID)
+		err = writeAtomic(r.Kept, data, modePrivate, x.paths().RootUID, x.paths().RootGID)
 		if err != nil {
 			return err
 		}
@@ -354,7 +348,7 @@ func writeConfig(x *actionCtx, args map[string]string) (*Receipt, error) {
 	if err != nil {
 		return nil, refuse("%s", err)
 	}
-	err = checkConfigPaths(cfg, x.policy.PathRoots, keyFileInConfig)
+	err = checkConfigValues(cfg, x.policy.PathRoots, keyFileInConfig)
 	if err != nil {
 		return nil, refuse("%s", err)
 	}
@@ -380,7 +374,7 @@ func writeConfig(x *actionCtx, args map[string]string) (*Receipt, error) {
 	if exists && len(changed) > 0 && !tightening && !fresh && !x.viaOnce {
 		return nil, refuse("changing %s on an existing database needs a once grant bound to the operation's plan", strings.Join(changed, ", "))
 	}
-	_, gid, err := x.e.lookup(mongodUser)
+	_, gid, err := x.e.mongodAccount()
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +399,7 @@ func writeConfig(x *actionCtx, args map[string]string) (*Receipt, error) {
 		return nil, err
 	}
 	// Readable by all, as the package ships it: the allowlist admits no secret, and a non-root agent's scan digests it.
-	err = writeAtomic(p.MongodConfig, payload, 0o644, p.RootUID, gid)
+	err = writeAtomic(p.MongodConfig, payload, modeReadable, p.RootUID, gid)
 	if err != nil {
 		return nil, err
 	}
@@ -429,7 +423,7 @@ func sortedKeys(maps ...map[string]string) []string {
 // canonicalConfig runs mongod as mongod on the payload and returns how mongod reads it.
 func (x *actionCtx) canonicalConfig(payload []byte, gid int) ([]byte, error) {
 	p := x.paths()
-	err := os.MkdirAll(p.CheckDir, 0o750)
+	err := os.MkdirAll(p.CheckDir, modeFolder)
 	if err != nil {
 		return nil, err
 	}
@@ -437,19 +431,19 @@ func (x *actionCtx) canonicalConfig(payload []byte, gid int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = os.Chmod(p.CheckDir, 0o750) //nolint:gosec
+	err = os.Chmod(p.CheckDir, modeFolder)
 	if err != nil {
 		return nil, err
 	}
 	tmp := filepath.Join(p.CheckDir, "mongod-"+randomID()+".conf")
-	err = writeAtomic(tmp, payload, 0o640, p.RootUID, gid)
+	err = writeAtomic(tmp, payload, modeGroup, p.RootUID, gid)
 	if err != nil {
 		return nil, err
 	}
 	defer os.Remove(tmp) //nolint:errcheck
 	out, err := x.runCmd(time.Minute, "runuser", "-u", mongodUser, "--", "mongod", "--config", tmp, "--outputConfig")
 	if err != nil {
-		return nil, refuse("mongod rejects the config: %s", Sanitize(lastLines(out, 3)))
+		return nil, refuse("mongod rejects the config: %s", Sanitize(lastLines(out, verdictLines)))
 	}
 	return []byte(out), nil
 }
@@ -478,7 +472,7 @@ func writeKeyFile(x *actionCtx, args map[string]string) (*Receipt, error) {
 			return nil, refuse("replacing an existing keyFile needs a once grant bound to the operation's plan")
 		}
 	}
-	uid, gid, err := x.e.lookup(mongodUser)
+	uid, gid, err := x.e.mongodAccount()
 	if err != nil {
 		return nil, err
 	}
@@ -487,7 +481,7 @@ func writeKeyFile(x *actionCtx, args map[string]string) (*Receipt, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = writeAtomic(p.MongodKey, payload, 0o400, uid, gid)
+	err = writeAtomic(p.MongodKey, payload, modeKeyFile, uid, gid)
 	if err != nil {
 		return nil, err
 	}
@@ -515,20 +509,51 @@ func createDataDir(x *actionCtx, args map[string]string) (*Receipt, error) {
 		return nil, err
 	}
 	root := underRoot(path, x.policy.PathRoots)
-	uid, gid, err := x.e.lookup(mongodUser)
+	uid, gid, err := x.e.mongodAccount()
 	if err != nil {
 		return nil, err
 	}
 	created, err := createDirs(x.paths().Root, path, root, x.paths().RootUID, uid, gid)
 	for _, c := range created {
 		c.Path = strings.TrimPrefix(c.Path, x.paths().Root)
-		x.rec.Dirs = append(x.rec.Dirs, DirRecord{Created: c, OperationID: x.req.OperationID, Time: x.now()})
+		x.rec.addDir(DirRecord{Created: c, OperationID: x.req.OperationID, Time: x.now()})
 		x.recordsChanged = true
 	}
 	if err != nil {
 		return nil, refuse("%s", err)
 	}
-	return &Receipt{Values: map[string]string{"path": path, "created": fmt.Sprint(len(created))}}, nil
+	if len(created) == 0 {
+		err = takeOverPackageDir(x, path, uid)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &Receipt{Values: map[string]string{"path": path, "created": strconv.Itoa(len(created))}}, nil
+}
+
+// takeOverPackageDir records an empty folder that came with the packages this operation installed, since whatever
+// lands in it belongs to the install.
+func takeOverPackageDir(x *actionCtx, path string, uid int) error {
+	if x.req.OperationID == "" || x.rec.PackagesOperation != x.req.OperationID {
+		return nil
+	}
+	if slices.ContainsFunc(x.rec.Dirs, func(d DirRecord) bool { return d.Path == path }) {
+		return nil
+	}
+	c, err := adoptableDir(x.paths().Root, path, x.policy.PathRoots, uid)
+	if err != nil {
+		// The folder is usable but not mongod's, so it stays the package's.
+		return nil //nolint:nilerr
+	}
+	entries, err := os.ReadDir(filepath.Join(x.paths().Root, path))
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		x.rec.addDir(DirRecord{Created: *c, OperationID: x.req.OperationID, Time: x.now()})
+		x.recordsChanged = true
+	}
+	return nil
 }
 
 func setMarker(x *actionCtx, args map[string]string) (*Receipt, error) {
@@ -541,7 +566,7 @@ func setMarker(x *actionCtx, args map[string]string) (*Receipt, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = writeAtomic(p.Marker, []byte(run+"\n"), 0o644, p.RootUID, p.RootGID)
+	err = writeAtomic(p.Marker, []byte(run+"\n"), modeReadable, p.RootUID, p.RootGID)
 	if err != nil {
 		return nil, err
 	}
@@ -577,11 +602,11 @@ func removeFile(x *actionCtx, path string) (*Receipt, error) {
 			return nil, err
 		}
 	} else {
-		data, _, err := readSecure(r.Kept, x.paths().RootUID, maxConfigBytes, true)
+		data, err := readSecure(r.Kept, x.paths().RootUID, maxConfigBytes, true)
 		if err != nil {
 			return nil, err
 		}
-		err = writeAtomic(path, data, 0o644, x.paths().RootUID, x.paths().RootGID)
+		err = writeAtomic(path, data, modeReadable, x.paths().RootUID, x.paths().RootGID)
 		if err != nil {
 			return nil, err
 		}
@@ -604,9 +629,9 @@ func removePackages(x *actionCtx, _ map[string]string) (*Receipt, error) {
 	var err error
 	switch packageFamily() {
 	case "deb":
-		out, err = x.runCmd(10*time.Minute, "apt-get", append([]string{"remove", "-y", "--purge"}, x.rec.Packages...)...)
+		out, err = x.runCmd(packageRemove, "apt-get", append([]string{"remove", "-y", "--purge"}, x.rec.Packages...)...)
 	case "rpm":
-		out, err = x.runCmd(10*time.Minute, "dnf", append([]string{"remove", "-y"}, x.rec.Packages...)...)
+		out, err = x.runCmd(packageRemove, "dnf", append([]string{"remove", "-y"}, x.rec.Packages...)...)
 	default:
 		err = errors.New("no apt-get or dnf on this host")
 	}
@@ -623,6 +648,9 @@ func removeDataDir(x *actionCtx, args map[string]string) (*Receipt, error) {
 	path := args["path"]
 	idx := slices.IndexFunc(x.rec.Dirs, func(d DirRecord) bool { return d.Path == path })
 	if idx < 0 {
+		if underRoot(path, x.policy.PathRoots) != "" && !pathExists(filepath.Join(x.paths().Root, path)) {
+			return &Receipt{Values: map[string]string{"path": path, "removed": "nothing"}}, nil
+		}
 		return nil, refuse("%s was not created by the helper, so it is left alone", Sanitize(path))
 	}
 	state, _ := x.runCmd(time.Minute, "systemctl", "is-active", mongodUnit)
