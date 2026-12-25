@@ -709,21 +709,23 @@ const HostDetail = ({ row }: { row: OmHostRow }) => {
           </Stack>
         )}
       </Box>
-      {needsElevationFix(row.agent_elevation) && !row.is_pmm_server_node && (
-        <Box>
-          <Typography variant="subtitle2" gutterBottom color="warning.main">
-            Automation access
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            {ELEVATION_REASON} Grant it, then Scan the node to re-check.
-          </Typography>
-          <ElevationFix
-            host={row.name}
-            user={row.agent_user}
-            elevation={row.agent_elevation}
-          />
-        </Box>
-      )}
+      {!row.automation_eligible &&
+        needsElevationFix(row.agent_elevation) &&
+        !row.is_pmm_server_node && (
+          <Box>
+            <Typography variant="subtitle2" gutterBottom color="warning.main">
+              Automation access
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              {ELEVATION_REASON} Grant it, then Scan the node to re-check.
+            </Typography>
+            <ElevationFix
+              host={row.name}
+              user={row.agent_user}
+              elevation={row.agent_elevation}
+            />
+          </Box>
+        )}
       {row.unregistered_mongods.length > 0 && (
         <Box>
           <Typography variant="subtitle2" gutterBottom color="warning.main">

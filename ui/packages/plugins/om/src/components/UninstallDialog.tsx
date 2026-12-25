@@ -35,6 +35,7 @@ import { useNavigate } from 'react-router-dom';
 import { OM_ROUTE_AUTOMATIONS } from '../constants';
 import { useOmBase } from '../useOmBase';
 import { OmError } from './OmError';
+import { PermissionsNeeded } from './PermissionsNeeded';
 import {
   isOperationBusy,
   useCancelOperation,
@@ -237,6 +238,7 @@ export const UninstallDialog = ({
     status === 'cancelled' ||
     status === 'rolled_back' ||
     status === 'abandoned';
+  const parked = status === 'awaiting_permissions';
 
   const dismiss = () => {
     // Cancel an operation still holding the cluster, so a dismissed trigger does not block
@@ -324,13 +326,23 @@ export const UninstallDialog = ({
           </Stack>
         )}
 
-        {!running && !terminal && !report && (
+        {parked && operation && (
+          <Stack spacing={1}>
+            <PermissionsNeeded operation={operation} />
+            <Typography variant="body2" color="text.secondary">
+              Keep this dialog open: closing it cancels the uninstall. Once the
+              host admin approves, the readiness report appears here.
+            </Typography>
+          </Stack>
+        )}
+
+        {!running && !terminal && !parked && !report && (
           <Stack alignItems="center" sx={{ py: 3 }}>
             <CircularProgress aria-label="Checking readiness" />
           </Stack>
         )}
 
-        {!running && !terminal && report && (
+        {!running && !terminal && !parked && report && (
           <Stack spacing={2}>
             <ReportBody report={report} />
 
@@ -392,7 +404,7 @@ export const UninstallDialog = ({
         <Button onClick={dismiss} disabled={busy}>
           {terminal ? 'Close' : 'Cancel'}
         </Button>
-        {!running && !terminal && (
+        {!running && !terminal && !parked && (
           <Button
             variant="contained"
             color="error"

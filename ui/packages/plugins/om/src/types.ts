@@ -888,6 +888,7 @@ export interface OmInventorySetting {
 export type OmOperationStatus =
   | 'checking'
   | 'verify_pending'
+  | 'awaiting_permissions'
   | 'awaiting_confirmation'
   | 'queued'
   | 'running'
@@ -946,6 +947,19 @@ export interface OmOperation {
    * one. Unset while an install is still checking, and for kinds that run no bootstrap run.
    */
   bootstrap_run_id?: string | null;
+  /** The approvals the operation waits on while `awaiting_permissions`, one per host. */
+  permission_requests?: OmPermissionRequest[];
+}
+
+/** One host's pending approval of an operation's permission plan. */
+export interface OmPermissionRequest {
+  node_id: string;
+  host: string;
+  /** The code a host admin approves the plan with. */
+  code: string;
+  /** The helper groups no grant on the host covers. */
+  missing_groups?: string[];
+  expires_at?: string | null;
 }
 
 /** One dispatch within an operation, from `GET /v1/om/operations/{id}`. */

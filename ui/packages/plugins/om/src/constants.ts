@@ -58,6 +58,8 @@ export const OM_ROUTE_CLUSTER = 'clusters/:clusterId';
 
 export const clusterPath = (base: string, clusterId: string) =>
   `${base}/${generatePath(OM_ROUTE_CLUSTER, { clusterId })}`;
+/** What each host lets PMM do as root, and Drop. */
+export const OM_ROUTE_PERMISSIONS = 'permissions';
 
 /** PMM pages outside Operations, under the shell's router basename. */
 export const FIRED_ALERTS_PAGE = '/alerting/status';
@@ -552,6 +554,7 @@ export const BOOTSTRAP_RUN_COLOR: Record<
 export const OPERATION_STATUS_LABEL: Record<OmOperationStatus, string> = {
   checking: 'Checking',
   verify_pending: 'Awaiting command',
+  awaiting_permissions: 'Needs permissions',
   awaiting_confirmation: 'Awaiting confirmation',
   queued: 'Queued',
   running: 'Running',
@@ -571,6 +574,7 @@ export const OPERATION_STATUS_COLOR: Record<
 > = {
   checking: 'info',
   verify_pending: 'info',
+  awaiting_permissions: 'warning',
   awaiting_confirmation: 'default',
   queued: 'info',
   running: 'info',

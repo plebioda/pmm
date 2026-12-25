@@ -38,6 +38,7 @@ import { useAuth } from '@pmm-extensions/api';
 import { AdminAction } from './components/AdminAction';
 import { OmHeader } from './components/OmHeader';
 import { EmptyState } from './components/EmptyState';
+import { PermissionsNeeded } from './components/PermissionsNeeded';
 import { RunProgress } from './components/RunProgress';
 import { UninstallProgress } from './components/UninstallProgress';
 import { AutomationsScansTab } from './AutomationsScansTab';
@@ -93,6 +94,9 @@ const InstallDetail = ({ row }: { row: InstallRow }) => {
     return <RunProgress run={row.run} />;
   }
   const { operation } = row;
+  if (operation.status === 'awaiting_permissions') {
+    return <PermissionsNeeded operation={operation} />;
+  }
   if (isOperationProgressing(operation)) {
     return (
       <Stack direction="row" gap={1.5} alignItems="center" sx={{ p: 2 }}>
