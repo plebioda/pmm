@@ -83,9 +83,14 @@ func (s *Service) TriggerImport(ctx context.Context, req *omv1.TriggerImportRequ
 			arbiters[i].RSMemberID = int32(len(members)) //nolint:gosec
 			members = append(members, arbiters[i])
 		}
-		clusterID := boundClusterID
+		clusterID, replicaSetID := boundClusterID, ""
 		if clusterID == "" {
-			clusterID = uuid.New().String()
+			clusterID, replicaSetID = uuid.New().String(), uuid.New().String()
+		} else {
+			replicaSetID, txErr = bindRecordedCluster(tx, clusterID, members)
+			if txErr != nil {
+				return txErr
+			}
 		}
 
 		operationID = uuid.New().String()
@@ -98,7 +103,7 @@ func (s *Service) TriggerImport(ctx context.Context, req *omv1.TriggerImportRequ
 			Route:          route,
 			Origin:         origin,
 			ClusterID:      clusterID,
-			ReplicaSetID:   uuid.New().String(),
+			ReplicaSetID:   replicaSetID,
 			ReplicaSetName: replicaSetName,
 			Members:        members,
 		}
@@ -317,6 +322,47 @@ func discoverReplicaSetMembers(tx *reform.TX, seedServiceID string) ([]importMem
 			"no monitored MongoDB members were found for the seed's replica set")
 	}
 	return members, seed.ReplicationSet, nil
+}
+
+// bindRecordedCluster gives the discovered members the ids PMM already records for a reused cluster and returns
+// its replica set's id; a member the cluster does not record refuses the import.
+func bindRecordedCluster(tx *reform.TX, clusterID string, members []importMember) (string, error) {
+	replicaSetID, err := clusterReplicaSetID(tx.Querier, clusterID)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "failed to bind the recorded cluster: %s", err)
+	}
+	rows, err := tx.SelectAllFrom(models.OmClusterMemberTable, "WHERE cluster_id = $1 AND removed_at IS NULL", clusterID)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "failed to load the recorded cluster's members: %s", err)
+	}
+	byService := make(map[string]*models.OmClusterMember, len(rows))
+	byHost := make(map[string]*models.OmClusterMember, len(rows))
+	for _, row := range rows {
+		recorded := row.(*models.OmClusterMember) //nolint:forcetypeassert
+		if recorded.ServiceID != nil {
+			byService[*recorded.ServiceID] = recorded
+			continue
+		}
+		byHost[recorded.Host] = recorded
+	}
+	for i := range members {
+		var recorded *models.OmClusterMember
+		if members[i].ServiceID != nil {
+			recorded = byService[*members[i].ServiceID]
+		}
+		if recorded == nil {
+			recorded = byHost[members[i].Host]
+		}
+		if recorded == nil {
+			return "", status.Errorf(codes.FailedPrecondition,
+				"member %s is not recorded in the cluster PMM installed", members[i].Host)
+		}
+		members[i].MemberID = recorded.ID
+		if recorded.RSMemberID != nil {
+			members[i].RSMemberID = *recorded.RSMemberID
+		}
+	}
+	return replicaSetID, nil
 }
 
 // openImportOperation returns the id of a non-terminal import already open for the seed service so a

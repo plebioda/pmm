@@ -56,6 +56,7 @@ func (s *Service) GetUninstallReport(ctx context.Context, req *omv1.GetUninstall
 		report.ClusterName = &params.ClusterName
 	}
 	maxAges := uninstallFactMaxAges(op)
+	viaHelper := params.elevation() != runElevationSudo
 	now := time.Now()
 	report.Members = make([]*omv1.UninstallReportMember, 0, len(params.Members))
 	for _, member := range params.Members {
@@ -64,7 +65,8 @@ func (s *Service) GetUninstallReport(ctx context.Context, req *omv1.GetUninstall
 			return nil, status.Errorf(codes.Internal, "failed to read member %s readiness: %s", member.MemberID, obsErr)
 		}
 		fresh := freshFacts(facts, collectedAt, maxAges, now)
-		report.Members = append(report.Members, uninstallReportMember(member, uninstallMemberReadiness(member, fresh, params.InstallRunID)))
+		readiness := uninstallMemberReadiness(member, fresh, params.InstallRunID, viaHelper)
+		report.Members = append(report.Members, uninstallReportMember(member, readiness))
 	}
 	return &omv1.GetUninstallReportResponse{Report: report}, nil
 }
@@ -82,8 +84,8 @@ func uninstallFactMaxAges(op *models.OmOperation) map[string]time.Duration {
 }
 
 // uninstallMemberReadiness is one member's readiness for the report, mirroring the readiness rules' order
-// so the display never disagrees with the gate: a missing bool reads as checking, not as a passing fact.
-func uninstallMemberReadiness(member uninstallMember, facts map[string]any, installRunID string) string {
+// so the display never disagrees with the gate; a member whose helper does the root work skips elevation.
+func uninstallMemberReadiness(member uninstallMember, facts map[string]any, installRunID string, viaHelper bool) string {
 	present, ok := facts[factMarkerPresent].(bool)
 	if !ok {
 		return uninstallReadinessChecking
@@ -101,12 +103,14 @@ func uninstallMemberReadiness(member uninstallMember, facts map[string]any, inst
 	if !reachable {
 		return uninstallReasonHostUnreachable
 	}
-	canElevate, ok := facts[factCanElevate].(bool)
-	if !ok {
-		return uninstallReadinessChecking
-	}
-	if !canElevate {
-		return uninstallReasonCannotElevate
+	if !viaHelper {
+		canElevate, ok := facts[factCanElevate].(bool)
+		if !ok {
+			return uninstallReadinessChecking
+		}
+		if !canElevate {
+			return uninstallReasonCannotElevate
+		}
 	}
 	if live, ok := stringListFact(facts[factOwnedPackages]); ok && !sealedPackagesOwned(member.Packages, live) {
 		return uninstallReasonDrift

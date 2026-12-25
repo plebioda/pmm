@@ -50,25 +50,28 @@ func TestUninstallMemberReadiness(t *testing.T) {
 		return facts
 	}
 	for _, tc := range []struct {
-		name  string
-		facts map[string]any
-		want  string
+		name      string
+		facts     map[string]any
+		viaHelper bool
+		want      string
 	}{
-		{"ready", readyUninstallFacts(), uninstallReadinessReady},
-		{"no facts", map[string]any{}, uninstallReadinessChecking},
-		{"marker absent", with(func(f map[string]any) { f[factMarkerPresent] = false }), uninstallReasonMarkerAbsent},
-		{"marker mismatch", with(func(f map[string]any) { f[factMarkerRunID] = "run-other" }), uninstallReasonMarkerMismatch},
-		{"host unreachable", with(func(f map[string]any) { f[factHostReachable] = false }), uninstallReasonHostUnreachable},
-		{"cannot elevate", with(func(f map[string]any) { f[factCanElevate] = false }), uninstallReasonCannotElevate},
-		{"drift", with(func(f map[string]any) { f[factOwnedPackages] = []any{"percona-server-mongodb-tools"} }), uninstallReasonDrift},
+		{"ready", readyUninstallFacts(), false, uninstallReadinessReady},
+		{"no facts", map[string]any{}, false, uninstallReadinessChecking},
+		{"marker absent", with(func(f map[string]any) { f[factMarkerPresent] = false }), false, uninstallReasonMarkerAbsent},
+		{"marker mismatch", with(func(f map[string]any) { f[factMarkerRunID] = "run-other" }), false, uninstallReasonMarkerMismatch},
+		{"host unreachable", with(func(f map[string]any) { f[factHostReachable] = false }), false, uninstallReasonHostUnreachable},
+		{"cannot elevate", with(func(f map[string]any) { f[factCanElevate] = false }), false, uninstallReasonCannotElevate},
+		{"drift", with(func(f map[string]any) { f[factOwnedPackages] = []any{"percona-server-mongodb-tools"} }), false, uninstallReasonDrift},
 		{"owned superset is not drift", with(func(f map[string]any) {
 			f[factOwnedPackages] = []any{"percona-server-mongodb", "percona-server-mongodb-tools"}
-		}), uninstallReadinessReady},
-		{"reachable missing reads as checking", with(func(f map[string]any) { delete(f, factHostReachable) }), uninstallReadinessChecking},
+		}), false, uninstallReadinessReady},
+		{"reachable missing reads as checking", with(func(f map[string]any) { delete(f, factHostReachable) }), false, uninstallReadinessChecking},
+		{"a helper route skips elevation", with(func(f map[string]any) { f[factCanElevate] = false }), true, uninstallReadinessReady},
+		{"a helper route still checks the marker", with(func(f map[string]any) { f[factMarkerPresent] = false }), true, uninstallReasonMarkerAbsent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, uninstallMemberReadiness(member, tc.facts, "run-7"))
+			assert.Equal(t, tc.want, uninstallMemberReadiness(member, tc.facts, "run-7", tc.viaHelper))
 		})
 	}
 }

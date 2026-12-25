@@ -121,11 +121,14 @@ func (s *Service) CancelOperation(ctx context.Context, req *omv1.CancelOperation
 	return &omv1.CancelOperationResponse{Operation: refreshed}, nil
 }
 
-// ResumeOperation returns a failed, resumable operation to running.
+// ResumeOperation returns a failed, resumable operation to running, or asks a parked operation's hosts again.
 func (s *Service) ResumeOperation(ctx context.Context, req *omv1.ResumeOperationRequest) (*omv1.ResumeOperationResponse, error) {
 	op, _, err := getOperation(s.db.Querier, req.GetOperationId())
 	if err != nil {
 		return nil, operationReadError(err)
+	}
+	if op.Status == models.OmOperationAwaitingPermissions {
+		return s.recheckOperationPermissions(ctx, op, req.GetVersion())
 	}
 	kind, err := s.kindFor(op)
 	if err != nil {
@@ -135,6 +138,22 @@ func (s *Service) ResumeOperation(ctx context.Context, req *omv1.ResumeOperation
 		return nil, status.Errorf(codes.FailedPrecondition, "operation kind '%s' cannot be resumed", op.Kind)
 	}
 	moved, err := resumeOperation(ctx, s.db, op, req.GetVersion(), kind)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	if !moved {
+		return nil, operationNotMoved(op.Status)
+	}
+	refreshed, err := s.reloadOperation(op.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &omv1.ResumeOperationResponse{Operation: refreshed}, nil
+}
+
+// recheckOperationPermissions re-scans a parked operation's hosts and sends its plans again.
+func (s *Service) recheckOperationPermissions(ctx context.Context, op *models.OmOperation, version int32) (*omv1.ResumeOperationResponse, error) {
+	moved, err := recheckPermissions(ctx, s.db, op, version)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -234,26 +253,27 @@ func confirmOutcomeError(outcome StartOutcome) error {
 // operationToProto maps an operation row to its wire form; secret-bearing params and report are withheld.
 func operationToProto(q *reform.Querier, op *models.OmOperation) *omv1.Operation {
 	return &omv1.Operation{
-		Id:                op.ID,
-		Kind:              op.Kind,
-		KindVersion:       op.KindVersion,
-		ClusterId:         op.ClusterID,
-		ParentOperationId: op.ParentOperationID,
-		Status:            string(op.Status),
-		Version:           op.Version,
-		ParamsRevision:    op.ParamsRevision,
-		Trigger:           string(op.Trigger),
-		ReportDigest:      op.ReportDigest,
-		ErrorCode:         op.ErrorCode,
-		ConfirmedBy:       op.ConfirmedBy,
-		CancelledBy:       op.CancelledBy,
-		CreatedAt:         timestamppb.New(op.CreatedAt),
-		StartedAt:         optTimestamp(op.StartedAt),
-		FinishedAt:        optTimestamp(op.FinishedAt),
-		NotBefore:         optTimestamp(op.NotBefore),
-		DeadlineAt:        optTimestamp(op.DeadlineAt),
-		ResidualHosts:     residualHostsToProto(op),
-		BootstrapRunId:    bootstrapRunIDToProto(q, op),
+		Id:                 op.ID,
+		Kind:               op.Kind,
+		KindVersion:        op.KindVersion,
+		ClusterId:          op.ClusterID,
+		ParentOperationId:  op.ParentOperationID,
+		Status:             string(op.Status),
+		Version:            op.Version,
+		ParamsRevision:     op.ParamsRevision,
+		Trigger:            string(op.Trigger),
+		ReportDigest:       op.ReportDigest,
+		ErrorCode:          op.ErrorCode,
+		ConfirmedBy:        op.ConfirmedBy,
+		CancelledBy:        op.CancelledBy,
+		CreatedAt:          timestamppb.New(op.CreatedAt),
+		StartedAt:          optTimestamp(op.StartedAt),
+		FinishedAt:         optTimestamp(op.FinishedAt),
+		NotBefore:          optTimestamp(op.NotBefore),
+		DeadlineAt:         optTimestamp(op.DeadlineAt),
+		ResidualHosts:      residualHostsToProto(op),
+		BootstrapRunId:     bootstrapRunIDToProto(q, op),
+		PermissionRequests: permissionRequestsToProto(op),
 	}
 }
 

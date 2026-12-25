@@ -217,6 +217,8 @@ func TestUninstallStepExecutorSubmitsOnFirstRun(t *testing.T) {
 	assert.Equal(t, "ubuntu", runner.dispatched.Params.OS)
 	assert.Equal(t, "/var/lib/mongo", runner.dispatched.Params.DataPath)
 	assert.Equal(t, "/var/log/mongodb/mongod.log", runner.dispatched.Params.LogPath)
+	assert.Equal(t, runElevationSudo, runner.dispatched.Elevation, "a plan sealed without a route runs through sudo")
+	assert.Equal(t, op.ID, runner.dispatched.OperationID)
 
 	gotRef := hostStepRef{}
 	require.NoError(t, json.Unmarshal(ref, &gotRef))
@@ -304,6 +306,25 @@ func TestUninstallStepExecutorDefaultsElevation(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, runner.dispatched)
 	assert.Equal(t, elevationNone, runner.dispatched.Measured)
+}
+
+func TestUninstallStepExecutorCarriesTheHelperRoute(t *testing.T) {
+	db := lockTestDB(t)
+	op := uninstallOpWithPlan(t, db)
+	params, err := withPermissions(op.Params, operationPermissions{Elevation: runElevationHelperSudo})
+	require.NoError(t, err)
+	op.Params = params
+	key := op.ID + "/member/m1/host/uninstall_stop/1"
+	insertUninstallStep(t, db, op, key, uninstallStopStep, 1, "")
+	runner := &fakeHostStepRunner{resp: submittedResponse("s1")}
+	e := &uninstallStepExecutor{db: db, bootstrap: runner, reader: elevationReader(elevationSudoLimited), op: op, l: logrus.NewEntry(logrus.New())}
+	plan := StepPlan{Phase: uninstallHostPhase, Step: uninstallStopStep, TargetKind: models.OmStepTargetMember, TargetID: "m1"}
+
+	_, _, err = e.Run(t.Context(), plan, key)
+	require.NoError(t, err)
+	require.NotNil(t, runner.dispatched)
+	assert.Equal(t, runElevationHelperSudo, runner.dispatched.Elevation)
+	assert.Equal(t, op.ID, runner.dispatched.OperationID)
 }
 
 func TestUninstallStepExecutorUnknownMember(t *testing.T) {

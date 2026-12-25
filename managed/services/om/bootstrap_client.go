@@ -85,6 +85,9 @@ type extensionsTriggerBootstrapRunRequest struct {
 	// IdempotencyKey lets PMM Extensions de-duplicate a re-triggered run, so a re-probe that has not yet
 	// recorded the first run's id cannot start a second bootstrap of the same hosts.
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	// Elevation routes the run's root work through sudo or the host helper; OperationID binds helper calls to the operation.
+	Elevation   string `json:"elevation,omitempty"`
+	OperationID string `json:"operation_id,omitempty"`
 }
 
 // extensionsMemberConfig uses pointers so unset fields are omitted and om_bootstrap's defaults apply;

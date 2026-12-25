@@ -90,6 +90,9 @@ type Service struct {
 	// tick overrides refreshInterval; only tests set it.
 	tick time.Duration
 
+	// dropPoll and dropWait override dropPollInterval and dropWaitLimit; only tests set them.
+	dropPoll, dropWait time.Duration
+
 	bootstrap    *bootstrapClient
 	dbops        *dbopsClient
 	agents       agentConnectionChecker
@@ -254,6 +257,9 @@ func (s *Service) WithOperationRunner(extensionsURL, token string) *Service {
 		s.db, l, s.operationRegistry,
 		checks, executors, requester, s,
 	).WithLeader(s.ha, "").WithVerifier(newImportVerifier(s.db, s.actions))
+	if s.bootstrap != nil {
+		s.operationRunner.WithPermissions(s.bootstrap)
+	}
 	s.uninstallFactReader = newFactReader(client)
 	s.pbmFactReader = newFactReader(client)
 	return s

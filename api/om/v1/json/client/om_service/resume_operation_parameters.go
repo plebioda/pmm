@@ -62,7 +62,7 @@ type ResumeOperationParams struct {
 
 	/* OperationID.
 
-	   The failed operation to resume.
+	   The failed operation to resume, or the operation awaiting permissions to re-check.
 	*/
 	OperationID string
 

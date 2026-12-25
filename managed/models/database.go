@@ -1986,6 +1986,14 @@ END $$`,
   'checking', 'verify_pending', 'awaiting_confirmation', 'queued', 'running', 'cancelling',
   'succeeded', 'failed', 'cancelled', 'rolled_back', 'abandoned', 'external'))`,
 	},
+	{
+		// Operations for MongoDB (PMM-15843): an operation holds in awaiting_permissions while a host
+		// admin approves the permission plan PMM left on the host.
+		`ALTER TABLE om_operations DROP CONSTRAINT om_operations_status_check`,
+		`ALTER TABLE om_operations ADD CONSTRAINT om_operations_status_check CHECK (status IN (
+  'checking', 'verify_pending', 'awaiting_permissions', 'awaiting_confirmation', 'queued', 'running',
+  'cancelling', 'succeeded', 'failed', 'cancelled', 'rolled_back', 'abandoned', 'external'))`,
+	},
 }
 
 // ^^^ Avoid default values in schema definition. ^^^

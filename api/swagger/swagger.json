@@ -37707,6 +37707,103 @@
         }
       }
     },
+    "/v1/om/inventory/hosts/{node_id}/permissions:drop": {
+      "post": {
+        "description": "Drops one grant, or every grant, on a host through its pmm-operations helper.",
+        "tags": [
+          "OmService"
+        ],
+        "summary": "Drop permissions on a host",
+        "operationId": "DropHostPermissions",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "PMM's node ID.",
+            "name": "node_id",
+            "in": "path",
+            "required": true
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "description": "DropHostPermissionsRequest is the request for DropHostPermissions, which takes exactly one of grant_id and all.",
+              "type": "object",
+              "properties": {
+                "grant_id": {
+                  "description": "The grant to drop, as the host's helper reports it in the agent.permissions fact.",
+                  "type": "string",
+                  "x-order": 0
+                },
+                "all": {
+                  "description": "Drop every grant on the host.",
+                  "type": "boolean",
+                  "x-order": 1
+                },
+                "confirm_permanent": {
+                  "description": "Confirm dropping a permanent grant, which a host admin made on the host; a drop that would take one is refused without it.",
+                  "type": "boolean",
+                  "x-order": 2
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "description": "DropHostPermissionsResponse says how far a drop on a host got.",
+              "type": "object",
+              "properties": {
+                "done": {
+                  "description": "True once the helper dropped the grants and the host reports its permissions after it, false when PMM stopped waiting first.",
+                  "type": "boolean",
+                  "x-order": 0
+                },
+                "refresh_run_id": {
+                  "description": "The inventory refresh PMM started because the drop was still running; empty when done.",
+                  "type": "string",
+                  "x-order": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "x-order": 0
+                },
+                "message": {
+                  "type": "string",
+                  "x-order": 1
+                },
+                "details": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "@type": {
+                        "type": "string",
+                        "x-order": 0
+                      }
+                    },
+                    "additionalProperties": true
+                  },
+                  "x-order": 2
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/om/inventory/hosts:bootstrap": {
       "post": {
         "description": "Plans installing MongoDB on one or three hosts through the Nomad client and initializing them as one replica set, monitored by PMM once it comes up. PMM-15347 proof-of-concept scope only. Returns as soon as the run is planned; PMM's own stepper drives it forward in the background.",
@@ -39087,7 +39184,7 @@
                         "x-order": 4
                       },
                       "status": {
-                        "description": "One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,\nfailed, cancelled, rolled_back, abandoned, external. A string, not an enum, because\nthe set is this service's own and a caller renders it rather than branching on it.",
+                        "description": "One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,\nsucceeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.",
                         "type": "string",
                         "x-order": 5
                       },
@@ -39195,6 +39292,46 @@
                         "type": "string",
                         "x-nullable": true,
                         "x-order": 19
+                      },
+                      "permission_requests": {
+                        "description": "The approvals the operation waits on while awaiting_permissions, one per host whose\nhelper allows less than the operation needs; resume re-checks the hosts.",
+                        "type": "array",
+                        "items": {
+                          "description": "PermissionRequest is one host's pending approval of an operation's permission plan.",
+                          "type": "object",
+                          "properties": {
+                            "node_id": {
+                              "description": "The node the plan was left on.",
+                              "type": "string",
+                              "x-order": 0
+                            },
+                            "host": {
+                              "description": "The node's host name.",
+                              "type": "string",
+                              "x-order": 1
+                            },
+                            "code": {
+                              "description": "The code a host admin approves the plan with: sudo pmm-operations approve \u003ccode\u003e.",
+                              "type": "string",
+                              "x-order": 2
+                            },
+                            "missing_groups": {
+                              "description": "The helper groups no grant on the host covers.",
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "x-order": 3
+                            },
+                            "expires_at": {
+                              "description": "When the plan expires; PMM then leaves a new plan under a new code.",
+                              "type": "string",
+                              "format": "date-time",
+                              "x-order": 4
+                            }
+                          }
+                        },
+                        "x-order": 20
                       }
                     }
                   },
@@ -39294,7 +39431,7 @@
                       "x-order": 4
                     },
                     "status": {
-                      "description": "One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,\nfailed, cancelled, rolled_back, abandoned, external. A string, not an enum, because\nthe set is this service's own and a caller renders it rather than branching on it.",
+                      "description": "One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,\nsucceeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.",
                       "type": "string",
                       "x-order": 5
                     },
@@ -39402,6 +39539,46 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 19
+                    },
+                    "permission_requests": {
+                      "description": "The approvals the operation waits on while awaiting_permissions, one per host whose\nhelper allows less than the operation needs; resume re-checks the hosts.",
+                      "type": "array",
+                      "items": {
+                        "description": "PermissionRequest is one host's pending approval of an operation's permission plan.",
+                        "type": "object",
+                        "properties": {
+                          "node_id": {
+                            "description": "The node the plan was left on.",
+                            "type": "string",
+                            "x-order": 0
+                          },
+                          "host": {
+                            "description": "The node's host name.",
+                            "type": "string",
+                            "x-order": 1
+                          },
+                          "code": {
+                            "description": "The code a host admin approves the plan with: sudo pmm-operations approve \u003ccode\u003e.",
+                            "type": "string",
+                            "x-order": 2
+                          },
+                          "missing_groups": {
+                            "description": "The helper groups no grant on the host covers.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "x-order": 3
+                          },
+                          "expires_at": {
+                            "description": "When the plan expires; PMM then leaves a new plan under a new code.",
+                            "type": "string",
+                            "format": "date-time",
+                            "x-order": 4
+                          }
+                        }
+                      },
+                      "x-order": 20
                     }
                   },
                   "x-order": 0
@@ -39979,7 +40156,7 @@
                       "x-order": 4
                     },
                     "status": {
-                      "description": "One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,\nfailed, cancelled, rolled_back, abandoned, external. A string, not an enum, because\nthe set is this service's own and a caller renders it rather than branching on it.",
+                      "description": "One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,\nsucceeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.",
                       "type": "string",
                       "x-order": 5
                     },
@@ -40087,6 +40264,46 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 19
+                    },
+                    "permission_requests": {
+                      "description": "The approvals the operation waits on while awaiting_permissions, one per host whose\nhelper allows less than the operation needs; resume re-checks the hosts.",
+                      "type": "array",
+                      "items": {
+                        "description": "PermissionRequest is one host's pending approval of an operation's permission plan.",
+                        "type": "object",
+                        "properties": {
+                          "node_id": {
+                            "description": "The node the plan was left on.",
+                            "type": "string",
+                            "x-order": 0
+                          },
+                          "host": {
+                            "description": "The node's host name.",
+                            "type": "string",
+                            "x-order": 1
+                          },
+                          "code": {
+                            "description": "The code a host admin approves the plan with: sudo pmm-operations approve \u003ccode\u003e.",
+                            "type": "string",
+                            "x-order": 2
+                          },
+                          "missing_groups": {
+                            "description": "The helper groups no grant on the host covers.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "x-order": 3
+                          },
+                          "expires_at": {
+                            "description": "When the plan expires; PMM then leaves a new plan under a new code.",
+                            "type": "string",
+                            "format": "date-time",
+                            "x-order": 4
+                          }
+                        }
+                      },
+                      "x-order": 20
                     }
                   },
                   "x-order": 0
@@ -40202,7 +40419,7 @@
                       "x-order": 4
                     },
                     "status": {
-                      "description": "One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,\nfailed, cancelled, rolled_back, abandoned, external. A string, not an enum, because\nthe set is this service's own and a caller renders it rather than branching on it.",
+                      "description": "One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,\nsucceeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.",
                       "type": "string",
                       "x-order": 5
                     },
@@ -40310,6 +40527,46 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 19
+                    },
+                    "permission_requests": {
+                      "description": "The approvals the operation waits on while awaiting_permissions, one per host whose\nhelper allows less than the operation needs; resume re-checks the hosts.",
+                      "type": "array",
+                      "items": {
+                        "description": "PermissionRequest is one host's pending approval of an operation's permission plan.",
+                        "type": "object",
+                        "properties": {
+                          "node_id": {
+                            "description": "The node the plan was left on.",
+                            "type": "string",
+                            "x-order": 0
+                          },
+                          "host": {
+                            "description": "The node's host name.",
+                            "type": "string",
+                            "x-order": 1
+                          },
+                          "code": {
+                            "description": "The code a host admin approves the plan with: sudo pmm-operations approve \u003ccode\u003e.",
+                            "type": "string",
+                            "x-order": 2
+                          },
+                          "missing_groups": {
+                            "description": "The helper groups no grant on the host covers.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "x-order": 3
+                          },
+                          "expires_at": {
+                            "description": "When the plan expires; PMM then leaves a new plan under a new code.",
+                            "type": "string",
+                            "format": "date-time",
+                            "x-order": 4
+                          }
+                        }
+                      },
+                      "x-order": 20
                     }
                   },
                   "x-order": 0
@@ -40431,7 +40688,7 @@
                       "x-order": 4
                     },
                     "status": {
-                      "description": "One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,\nfailed, cancelled, rolled_back, abandoned, external. A string, not an enum, because\nthe set is this service's own and a caller renders it rather than branching on it.",
+                      "description": "One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,\nsucceeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.",
                       "type": "string",
                       "x-order": 5
                     },
@@ -40539,6 +40796,46 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 19
+                    },
+                    "permission_requests": {
+                      "description": "The approvals the operation waits on while awaiting_permissions, one per host whose\nhelper allows less than the operation needs; resume re-checks the hosts.",
+                      "type": "array",
+                      "items": {
+                        "description": "PermissionRequest is one host's pending approval of an operation's permission plan.",
+                        "type": "object",
+                        "properties": {
+                          "node_id": {
+                            "description": "The node the plan was left on.",
+                            "type": "string",
+                            "x-order": 0
+                          },
+                          "host": {
+                            "description": "The node's host name.",
+                            "type": "string",
+                            "x-order": 1
+                          },
+                          "code": {
+                            "description": "The code a host admin approves the plan with: sudo pmm-operations approve \u003ccode\u003e.",
+                            "type": "string",
+                            "x-order": 2
+                          },
+                          "missing_groups": {
+                            "description": "The helper groups no grant on the host covers.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "x-order": 3
+                          },
+                          "expires_at": {
+                            "description": "When the plan expires; PMM then leaves a new plan under a new code.",
+                            "type": "string",
+                            "format": "date-time",
+                            "x-order": 4
+                          }
+                        }
+                      },
+                      "x-order": 20
                     }
                   },
                   "x-order": 0
@@ -40654,7 +40951,7 @@
                       "x-order": 4
                     },
                     "status": {
-                      "description": "One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,\nfailed, cancelled, rolled_back, abandoned, external. A string, not an enum, because\nthe set is this service's own and a caller renders it rather than branching on it.",
+                      "description": "One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,\nsucceeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.",
                       "type": "string",
                       "x-order": 5
                     },
@@ -40762,6 +41059,46 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 19
+                    },
+                    "permission_requests": {
+                      "description": "The approvals the operation waits on while awaiting_permissions, one per host whose\nhelper allows less than the operation needs; resume re-checks the hosts.",
+                      "type": "array",
+                      "items": {
+                        "description": "PermissionRequest is one host's pending approval of an operation's permission plan.",
+                        "type": "object",
+                        "properties": {
+                          "node_id": {
+                            "description": "The node the plan was left on.",
+                            "type": "string",
+                            "x-order": 0
+                          },
+                          "host": {
+                            "description": "The node's host name.",
+                            "type": "string",
+                            "x-order": 1
+                          },
+                          "code": {
+                            "description": "The code a host admin approves the plan with: sudo pmm-operations approve \u003ccode\u003e.",
+                            "type": "string",
+                            "x-order": 2
+                          },
+                          "missing_groups": {
+                            "description": "The helper groups no grant on the host covers.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "x-order": 3
+                          },
+                          "expires_at": {
+                            "description": "When the plan expires; PMM then leaves a new plan under a new code.",
+                            "type": "string",
+                            "format": "date-time",
+                            "x-order": 4
+                          }
+                        }
+                      },
+                      "x-order": 20
                     }
                   },
                   "x-order": 0
@@ -40805,7 +41142,7 @@
     },
     "/v1/om/operations/{operation_id}:resume": {
       "post": {
-        "description": "Returns a failed, resumable operation to running, keeping the locks it held and clearing the attention it raised. Refused when the kind's contract version has moved. Fenced by version.",
+        "description": "Returns a failed, resumable operation to running with its locks, or re-scans the hosts of one awaiting permissions; refused when its kind's contract moved.",
         "tags": [
           "OmService"
         ],
@@ -40814,7 +41151,7 @@
         "parameters": [
           {
             "type": "string",
-            "description": "The failed operation to resume.",
+            "description": "The failed operation to resume, or the operation awaiting permissions to re-check.",
             "name": "operation_id",
             "in": "path",
             "required": true
@@ -40877,7 +41214,7 @@
                       "x-order": 4
                     },
                     "status": {
-                      "description": "One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,\nfailed, cancelled, rolled_back, abandoned, external. A string, not an enum, because\nthe set is this service's own and a caller renders it rather than branching on it.",
+                      "description": "One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,\nsucceeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.",
                       "type": "string",
                       "x-order": 5
                     },
@@ -40985,6 +41322,46 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 19
+                    },
+                    "permission_requests": {
+                      "description": "The approvals the operation waits on while awaiting_permissions, one per host whose\nhelper allows less than the operation needs; resume re-checks the hosts.",
+                      "type": "array",
+                      "items": {
+                        "description": "PermissionRequest is one host's pending approval of an operation's permission plan.",
+                        "type": "object",
+                        "properties": {
+                          "node_id": {
+                            "description": "The node the plan was left on.",
+                            "type": "string",
+                            "x-order": 0
+                          },
+                          "host": {
+                            "description": "The node's host name.",
+                            "type": "string",
+                            "x-order": 1
+                          },
+                          "code": {
+                            "description": "The code a host admin approves the plan with: sudo pmm-operations approve \u003ccode\u003e.",
+                            "type": "string",
+                            "x-order": 2
+                          },
+                          "missing_groups": {
+                            "description": "The helper groups no grant on the host covers.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "x-order": 3
+                          },
+                          "expires_at": {
+                            "description": "When the plan expires; PMM then leaves a new plan under a new code.",
+                            "type": "string",
+                            "format": "date-time",
+                            "x-order": 4
+                          }
+                        }
+                      },
+                      "x-order": 20
                     }
                   },
                   "x-order": 0

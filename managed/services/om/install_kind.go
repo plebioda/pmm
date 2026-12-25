@@ -50,6 +50,8 @@ const installDeadline = 30 * time.Minute
 // installParams is an install operation's sealed, non-secret plan, stored in om_operations.params and
 // read back by the lock set, the check subjects and the later phases; the admin password is never here.
 type installParams struct {
+	operationPermissions
+
 	NodeIDs        []string                   `json:"node_ids"`
 	Hosts          map[string]string          `json:"hosts,omitempty"`
 	OS             string                     `json:"os,omitempty"`
@@ -105,6 +107,7 @@ func InstallKind() OperationKind {
 		OnEnterRunning: installOnEnterRunning,
 		OnSucceeded:    installOnSucceeded,
 		OnTerminal:     installOnTerminal,
+		Permissions:    installPermissionGate,
 		CheckSet:       func(op *models.OmOperation) CheckSet { return installReadinessCheckSet(installParamsOf(op)) },
 		Subjects: func(op *models.OmOperation) []CheckSubject {
 			params := installParamsOf(op)
@@ -133,20 +136,24 @@ func installReadinessCheckSet(params installParams) CheckSet {
 		freeSpaceRule(factFreeSpaceBytes, installMinFreeSpaceBytes),
 	}
 	if len(params.NodeIDs) > 0 {
-		facts = append(facts, CheckFact{Name: factAgentElevation, MaxAge: installFactMaxAge})
-		rules = append(rules, installElevationRule(params))
+		facts = append(facts,
+			CheckFact{Name: factAgentElevation, MaxAge: installFactMaxAge},
+			CheckFact{Name: factAgentPermissions, MaxAge: installFactMaxAge},
+		)
+		rules = append(rules, installPermissionsRule(params), installElevationRule(params))
 	}
 	return CheckSet{Facts: facts, Rules: rules}
 }
 
 // installElevationRule refuses an install whose target node runs a pmm-agent that cannot become root to
-// install and manage mongod; a node with a missing or unreadable elevation fact fails closed.
+// install and manage mongod, unless the node's helper does the root work; a missing elevation fact fails closed.
 func installElevationRule(params installParams) BlockingRule {
-	subjects := make([]elevationSubject, 0, len(params.NodeIDs))
-	for _, nodeID := range params.NodeIDs {
-		subjects = append(subjects, elevationSubject{Key: nodeID})
-	}
 	return func(ctx CheckContext) RuleResult {
+		routes := installRoutes(params, ctx.SubjectFacts)
+		subjects := make([]elevationSubject, 0, len(params.NodeIDs))
+		for _, nodeID := range params.NodeIDs {
+			subjects = append(subjects, elevationSubject{Key: nodeID, Skip: routes[nodeID] != runElevationSudo})
+		}
 		return blockOnElevation(ctx, subjects)
 	}
 }

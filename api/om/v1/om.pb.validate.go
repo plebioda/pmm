@@ -5045,6 +5045,243 @@ var _ interface {
 	ErrorName() string
 } = DeleteInventoryHostResponseValidationError{}
 
+// Validate checks the field values on DropHostPermissionsRequest with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *DropHostPermissionsRequest) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on DropHostPermissionsRequest with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// DropHostPermissionsRequestMultiError, or nil if none found.
+func (m *DropHostPermissionsRequest) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *DropHostPermissionsRequest) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	if utf8.RuneCountInString(m.GetNodeId()) < 1 {
+		err := DropHostPermissionsRequestValidationError{
+			field:  "NodeId",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if !_DropHostPermissionsRequest_GrantId_Pattern.MatchString(m.GetGrantId()) {
+		err := DropHostPermissionsRequestValidationError{
+			field:  "GrantId",
+			reason: "value does not match regex pattern \"^([0-9a-f]{16})?$\"",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for All
+
+	// no validation rules for ConfirmPermanent
+
+	if len(errors) > 0 {
+		return DropHostPermissionsRequestMultiError(errors)
+	}
+
+	return nil
+}
+
+// DropHostPermissionsRequestMultiError is an error wrapping multiple
+// validation errors returned by DropHostPermissionsRequest.ValidateAll() if
+// the designated constraints aren't met.
+type DropHostPermissionsRequestMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m DropHostPermissionsRequestMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m DropHostPermissionsRequestMultiError) AllErrors() []error { return m }
+
+// DropHostPermissionsRequestValidationError is the validation error returned
+// by DropHostPermissionsRequest.Validate if the designated constraints aren't met.
+type DropHostPermissionsRequestValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e DropHostPermissionsRequestValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e DropHostPermissionsRequestValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e DropHostPermissionsRequestValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e DropHostPermissionsRequestValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e DropHostPermissionsRequestValidationError) ErrorName() string {
+	return "DropHostPermissionsRequestValidationError"
+}
+
+// Error satisfies the builtin error interface
+func (e DropHostPermissionsRequestValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sDropHostPermissionsRequest.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = DropHostPermissionsRequestValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = DropHostPermissionsRequestValidationError{}
+
+var _DropHostPermissionsRequest_GrantId_Pattern = regexp.MustCompile("^([0-9a-f]{16})?$")
+
+// Validate checks the field values on DropHostPermissionsResponse with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *DropHostPermissionsResponse) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on DropHostPermissionsResponse with the
+// rules defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// DropHostPermissionsResponseMultiError, or nil if none found.
+func (m *DropHostPermissionsResponse) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *DropHostPermissionsResponse) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Done
+
+	// no validation rules for RefreshRunId
+
+	if len(errors) > 0 {
+		return DropHostPermissionsResponseMultiError(errors)
+	}
+
+	return nil
+}
+
+// DropHostPermissionsResponseMultiError is an error wrapping multiple
+// validation errors returned by DropHostPermissionsResponse.ValidateAll() if
+// the designated constraints aren't met.
+type DropHostPermissionsResponseMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m DropHostPermissionsResponseMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m DropHostPermissionsResponseMultiError) AllErrors() []error { return m }
+
+// DropHostPermissionsResponseValidationError is the validation error returned
+// by DropHostPermissionsResponse.Validate if the designated constraints
+// aren't met.
+type DropHostPermissionsResponseValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e DropHostPermissionsResponseValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e DropHostPermissionsResponseValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e DropHostPermissionsResponseValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e DropHostPermissionsResponseValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e DropHostPermissionsResponseValidationError) ErrorName() string {
+	return "DropHostPermissionsResponseValidationError"
+}
+
+// Error satisfies the builtin error interface
+func (e DropHostPermissionsResponseValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sDropHostPermissionsResponse.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = DropHostPermissionsResponseValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = DropHostPermissionsResponseValidationError{}
+
 // Validate checks the field values on ListInventoryServicesRequest with the
 // rules defined in the proto definition for this message. If any rules are
 // violated, the first error encountered is returned, or nil if there are no violations.
@@ -15005,6 +15242,40 @@ func (m *Operation) validate(all bool) error {
 
 	}
 
+	for idx, item := range m.GetPermissionRequests() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, OperationValidationError{
+						field:  fmt.Sprintf("PermissionRequests[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, OperationValidationError{
+						field:  fmt.Sprintf("PermissionRequests[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return OperationValidationError{
+					field:  fmt.Sprintf("PermissionRequests[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
 	if m.ClusterId != nil {
 		// no validation rules for ClusterId
 	}
@@ -15109,6 +15380,143 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = OperationValidationError{}
+
+// Validate checks the field values on PermissionRequest with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// first error encountered is returned, or nil if there are no violations.
+func (m *PermissionRequest) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on PermissionRequest with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the result is a list of violation errors wrapped in
+// PermissionRequestMultiError, or nil if none found.
+func (m *PermissionRequest) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *PermissionRequest) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for NodeId
+
+	// no validation rules for Host
+
+	// no validation rules for Code
+
+	if all {
+		switch v := interface{}(m.GetExpiresAt()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, PermissionRequestValidationError{
+					field:  "ExpiresAt",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, PermissionRequestValidationError{
+					field:  "ExpiresAt",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetExpiresAt()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return PermissionRequestValidationError{
+				field:  "ExpiresAt",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
+	}
+
+	if len(errors) > 0 {
+		return PermissionRequestMultiError(errors)
+	}
+
+	return nil
+}
+
+// PermissionRequestMultiError is an error wrapping multiple validation errors
+// returned by PermissionRequest.ValidateAll() if the designated constraints
+// aren't met.
+type PermissionRequestMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m PermissionRequestMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m PermissionRequestMultiError) AllErrors() []error { return m }
+
+// PermissionRequestValidationError is the validation error returned by
+// PermissionRequest.Validate if the designated constraints aren't met.
+type PermissionRequestValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e PermissionRequestValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e PermissionRequestValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e PermissionRequestValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e PermissionRequestValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e PermissionRequestValidationError) ErrorName() string {
+	return "PermissionRequestValidationError"
+}
+
+// Error satisfies the builtin error interface
+func (e PermissionRequestValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sPermissionRequest.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = PermissionRequestValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = PermissionRequestValidationError{}
 
 // Validate checks the field values on ResidualHost with the rules defined in
 // the proto definition for this message. If any rules are violated, the first

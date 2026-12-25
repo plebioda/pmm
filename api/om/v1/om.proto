@@ -821,6 +821,26 @@ message DeleteInventoryHostRequest {
 // DeleteInventoryHostResponse acknowledges forgetting a host.
 message DeleteInventoryHostResponse {}
 
+// DropHostPermissionsRequest is the request for DropHostPermissions, which takes exactly one of grant_id and all.
+message DropHostPermissionsRequest {
+  // PMM's node ID.
+  string node_id = 1 [(validate.rules).string.min_len = 1];
+  // The grant to drop, as the host's helper reports it in the agent.permissions fact.
+  string grant_id = 2 [(validate.rules).string.pattern = "^([0-9a-f]{16})?$"];
+  // Drop every grant on the host.
+  bool all = 3;
+  // Confirm dropping a permanent grant, which a host admin made on the host; a drop that would take one is refused without it.
+  bool confirm_permanent = 4;
+}
+
+// DropHostPermissionsResponse says how far a drop on a host got.
+message DropHostPermissionsResponse {
+  // True once the helper dropped the grants and the host reports its permissions after it, false when PMM stopped waiting first.
+  bool done = 1;
+  // The inventory refresh PMM started because the drop was still running; empty when done.
+  string refresh_run_id = 2;
+}
+
 // ListInventoryServicesRequest is the request for ListInventoryServices.
 message ListInventoryServicesRequest {
   // When set, return only the services on this host.
@@ -1710,9 +1730,8 @@ message Operation {
   optional string cluster_id = 4;
   // The parent operation, when this is a child.
   optional string parent_operation_id = 5;
-  // One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,
-  // failed, cancelled, rolled_back, abandoned, external. A string, not an enum, because
-  // the set is this service's own and a caller renders it rather than branching on it.
+  // One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,
+  // succeeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.
   string status = 6;
   // The monotonic version the optimistic-concurrency fence reads; pass it back to a
   // confirm, cancel, resume or abandon to bind the action to the state that was read.
@@ -1745,6 +1764,23 @@ message Operation {
   // The om_bootstrap run an install operation created to carry out the install, once it
   // has one; unset while an install is still checking, and for kinds that run no bootstrap.
   optional string bootstrap_run_id = 20;
+  // The approvals the operation waits on while awaiting_permissions, one per host whose
+  // helper allows less than the operation needs; resume re-checks the hosts.
+  repeated PermissionRequest permission_requests = 21;
+}
+
+// PermissionRequest is one host's pending approval of an operation's permission plan.
+message PermissionRequest {
+  // The node the plan was left on.
+  string node_id = 1;
+  // The node's host name.
+  string host = 2;
+  // The code a host admin approves the plan with: sudo pmm-operations approve <code>.
+  string code = 3;
+  // The helper groups no grant on the host covers.
+  repeated string missing_groups = 4;
+  // When the plan expires; PMM then leaves a new plan under a new code.
+  google.protobuf.Timestamp expires_at = 5;
 }
 
 // ResidualHostStatus is a host's cleanup outcome after a destructive operation is abandoned.
@@ -1852,7 +1888,7 @@ message CancelOperationResponse {
 
 // ResumeOperationRequest is the request for ResumeOperation.
 message ResumeOperationRequest {
-  // The failed operation to resume.
+  // The failed operation to resume, or the operation awaiting permissions to re-check.
   string operation_id = 1 [(validate.rules).string.min_len = 1];
   // The version the caller read, fencing the resume against a concurrent change.
   int32 version = 2 [(validate.rules).int32.gte = 1];
@@ -1949,6 +1985,18 @@ service OmService {
     option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
       summary: "Forget an inventory host"
       description: "Removes a host row and its services from the inventory app's estate. Not suppression: a host PMM still knows about comes back on the next refresh. For clearing rows left behind when a node was replaced and given a new ID."
+    };
+  }
+
+  // DropHostPermissions drops one grant, or every grant, on a host through its helper.
+  rpc DropHostPermissions(DropHostPermissionsRequest) returns (DropHostPermissionsResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/inventory/hosts/{node_id}/permissions:drop"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Drop permissions on a host"
+      description: "Drops one grant, or every grant, on a host through its pmm-operations helper."
     };
   }
 
@@ -2247,7 +2295,8 @@ service OmService {
     };
   }
 
-  // ResumeOperation returns a failed, resumable operation to running.
+  // ResumeOperation returns a failed, resumable operation to running, or re-checks an operation
+  // awaiting permissions.
   rpc ResumeOperation(ResumeOperationRequest) returns (ResumeOperationResponse) {
     option (google.api.http) = {
       post: "/v1/om/operations/{operation_id}:resume"
@@ -2255,7 +2304,7 @@ service OmService {
     };
     option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
       summary: "Resume an operation"
-      description: "Returns a failed, resumable operation to running, keeping the locks it held and clearing the attention it raised. Refused when the kind's contract version has moved. Fenced by version."
+      description: "Returns a failed, resumable operation to running with its locks, or re-scans the hosts of one awaiting permissions; refused when its kind's contract moved."
     };
   }
 
@@ -2334,7 +2383,6 @@ service OmService {
       description: "Returns each managed cluster's public Percona Backup for MongoDB state and members' backup-agent host facts, never the admin-only storage location."
     };
   }
-
 
   // TriggerImport starts importing an already-running replica set as a managed cluster.
   rpc TriggerImport(TriggerImportRequest) returns (TriggerImportResponse) {

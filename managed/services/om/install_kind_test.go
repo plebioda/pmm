@@ -32,6 +32,7 @@ func passingInstallFacts() map[string]any {
 		factNoMongod:              true,
 		factFreeSpaceBytes:        installMinFreeSpaceBytes,
 		factAgentElevation:        elevationRoot,
+		factAgentPermissions:      `{"state":"absent"}`,
 	}
 }
 

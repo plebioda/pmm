@@ -175,20 +175,22 @@ func importCheckSet(op *models.OmOperation) CheckSet {
 	return CheckSet{
 		Facts: facts,
 		Rules: []BlockingRule{
-			seedConfigReadableRule(params.SeedHost),
+			seedConfigReadableRule(params),
 			importElevationRule(params),
 		},
 	}
 }
 
-// importElevationRule refuses an import whose data member reports a pmm-agent that cannot become root to
-// manage its mongod; an arbiter is skipped, and a member with a missing or unreadable fact fails closed.
+// importElevationRule refuses an import whose data member's pmm-agent cannot become root, skipping arbiters
+// and hosts whose helper does the root work; a missing or unreadable fact fails closed.
 func importElevationRule(params importParams) BlockingRule {
 	sharedHosts := membersSharingHost(params.Members)
 	return func(ctx CheckContext) RuleResult {
 		subjects := make([]elevationSubject, 0, len(params.Members))
 		for _, member := range params.Members {
-			skip := member.IsArbiter || (!sharedHosts[member.Host] && subjectReportsArbiter(ctx.SubjectFacts[member.Host]))
+			facts := ctx.SubjectFacts[member.Host]
+			skip := member.IsArbiter || (!sharedHosts[member.Host] && subjectReportsArbiter(facts)) ||
+				parseAgentPermissions(facts[factAgentPermissions]).helperRoute() != ""
 			subjects = append(subjects, elevationSubject{Key: member.Host, Skip: skip})
 		}
 		return blockOnElevation(ctx, subjects)
@@ -219,10 +221,13 @@ func membersSharingHost(members []importMember) map[string]bool {
 }
 
 // seedConfigReadableRule blocks when the seed's scanned replica-set configuration is present but yields no
-// members, failing a malformed config cleanly instead of stalling the import until its deadline.
-func seedConfigReadableRule(seedHost string) BlockingRule {
+// members, unless the plan already holds its members and so never reads that configuration.
+func seedConfigReadableRule(params importParams) BlockingRule {
 	return func(ctx CheckContext) RuleResult {
-		facts, ok := ctx.SubjectFacts[seedHost]
+		if len(params.Members) > 0 {
+			return RuleResult{}
+		}
+		facts, ok := ctx.SubjectFacts[params.SeedHost]
 		if !ok {
 			return RuleResult{}
 		}

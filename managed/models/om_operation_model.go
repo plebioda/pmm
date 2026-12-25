@@ -31,6 +31,7 @@ type OmOperationStatus string
 const (
 	OmOperationChecking             = OmOperationStatus("checking")
 	OmOperationVerifyPending        = OmOperationStatus("verify_pending")
+	OmOperationAwaitingPermissions  = OmOperationStatus("awaiting_permissions")
 	OmOperationAwaitingConfirmation = OmOperationStatus("awaiting_confirmation")
 	OmOperationQueued               = OmOperationStatus("queued")
 	OmOperationRunning              = OmOperationStatus("running")

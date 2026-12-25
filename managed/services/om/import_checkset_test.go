@@ -52,7 +52,7 @@ func TestImportCheckSetDeclaresElevationWhenMembersExist(t *testing.T) {
 
 func TestSeedConfigReadableRule(t *testing.T) {
 	seedHost := "mongo-1:27017"
-	rule := seedConfigReadableRule(seedHost)
+	rule := seedConfigReadableRule(importParams{SeedHost: seedHost})
 	validConfig := []any{
 		map[string]any{"host": "mongo-1:27017", "rs_member_id": float64(0)},
 		map[string]any{"host": "mongo-2:27017", "rs_member_id": float64(1)},
@@ -76,6 +76,21 @@ func TestSeedConfigReadableRule(t *testing.T) {
 		}})
 		assert.True(t, result.Blocked)
 		assert.Equal(t, factReplSetConfig, result.Path)
+	})
+
+	t.Run("passes a plan with members whose seed address is its node address", func(t *testing.T) {
+		raw, err := json.Marshal(importParams{
+			SeedHost: "mongo-1",
+			Members:  []importMember{{MemberID: "m-1", Host: "mongo-1"}},
+		})
+		require.NoError(t, err)
+		set := importCheckSet(&models.OmOperation{ID: "op-1", Kind: importKind, Params: raw})
+		ctx := CheckContext{SubjectFacts: map[string]map[string]any{
+			"mongo-1": {factReplSetConfig: []any{}, factAgentElevation: elevationRoot},
+		}}
+		for _, rule := range set.Rules {
+			assert.False(t, rule(ctx).Blocked)
+		}
 	})
 }
 
@@ -135,6 +150,24 @@ func TestImportElevationRule(t *testing.T) {
 		}})
 		assert.True(t, result.Blocked)
 		assert.Equal(t, elevationReasonCannotElevate, result.Reason)
+	})
+
+	t.Run("skips a member whose helper does the root work", func(t *testing.T) {
+		result := rule(CheckContext{SubjectFacts: map[string]map[string]any{
+			"mongo-1:27017": {factAgentElevation: elevationRoot},
+			"mongo-2:27017": {factAgentElevation: elevationSudoLimited, factAgentPermissions: `{"state":"ready","elevation":"sudo"}`},
+		}})
+		assert.False(t, result.Blocked)
+	})
+
+	t.Run("blocks a limited sudo member whose helper is not ready", func(t *testing.T) {
+		result := rule(CheckContext{SubjectFacts: map[string]map[string]any{
+			"mongo-1:27017": {factAgentElevation: elevationRoot},
+			"mongo-2:27017": {factAgentElevation: elevationSudoLimited, factAgentPermissions: `{"state":"absent"}`},
+		}})
+		assert.True(t, result.Blocked)
+		assert.Equal(t, elevationReasonSudoLimited, result.Reason)
+		assert.Equal(t, "mongo-2:27017", result.Path)
 	})
 
 	t.Run("skips an arbiter whose agent cannot escalate", func(t *testing.T) {
