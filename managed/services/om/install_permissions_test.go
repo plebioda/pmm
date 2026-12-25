@@ -152,6 +152,46 @@ func TestInstallPermissionRules(t *testing.T) {
 		assert.Equal(t, RuleResult{Blocked: true, Reason: reasonPermissionsMixedRoutes, Path: "node-b"}, got)
 	})
 
+	t.Run("a data or log folder a helper host does not allow blocks the install", func(t *testing.T) {
+		t.Parallel()
+		const helperRoots = `{"state":"ready","elevation":"sudo","path_roots":["/var/lib/mongo","/var/log/mongo"]}`
+		ctx := CheckContext{SubjectFacts: map[string]map[string]any{
+			"node-a": helperFacts(helperRoots), "node-b": helperFacts(helperRoots),
+		}}
+		for name, tc := range map[string]struct {
+			data, log string
+			want      RuleResult
+		}{
+			"both allowed":            {"/var/lib/mongo/rs0", "/var/log/mongo/mongod.log", RuleResult{}},
+			"data outside":            {"/srv/mongo", "/var/log/mongo/mongod.log", RuleResult{Blocked: true, Reason: reasonPermissionsPathRoots, Path: "node-a"}},
+			"log outside":             {"/var/lib/mongo", "/srv/mongod.log", RuleResult{Blocked: true, Reason: reasonPermissionsPathRoots, Path: "node-a"}},
+			"a sibling with a prefix": {"/var/lib/mongodb", "/var/log/mongo/mongod.log", RuleResult{Blocked: true, Reason: reasonPermissionsPathRoots, Path: "node-a"}},
+		} {
+			paths := installParams{NodeIDs: params.NodeIDs, DataPath: tc.data, LogPath: tc.log}
+			assert.Equal(t, tc.want, installPathRootsRule(paths)(ctx), name)
+		}
+
+		sudo := CheckContext{SubjectFacts: map[string]map[string]any{"node-a": passingInstallFacts(), "node-b": passingInstallFacts()}}
+		paths := installParams{NodeIDs: params.NodeIDs, DataPath: "/srv/mongo", LogPath: "/srv/mongod.log"}
+		assert.Equal(t, RuleResult{}, installPathRootsRule(paths)(sudo), "a node without a helper has no path limits")
+	})
+
+	t.Run("a group a host admin turned off blocks the install", func(t *testing.T) {
+		t.Parallel()
+		withCeiling := func(group, ceiling string) map[string]any {
+			return helperFacts(`{"state":"ready","elevation":"sudo","ceilings":{"` + group + `":"` + ceiling + `"}}`)
+		}
+		rule := groupsOffRule(installTargets(params), installPermissionGroups)
+		off := CheckContext{SubjectFacts: map[string]map[string]any{
+			"node-a": withCeiling("mongodb-packages", "host"), "node-b": withCeiling("mongodb-packages", "off"),
+		}}
+		assert.Equal(t, RuleResult{Blocked: true, Reason: reasonPermissionsOff, Path: "node-b"}, rule(off))
+		unneeded := CheckContext{SubjectFacts: map[string]map[string]any{
+			"node-a": withCeiling("mongodb-remove", "off"), "node-b": withCeiling("mongodb-remove", "off"),
+		}}
+		assert.Equal(t, RuleResult{}, rule(unneeded), "an install does not need the remove group")
+	})
+
 	t.Run("the elevation rule skips a node whose helper does the root work", func(t *testing.T) {
 		t.Parallel()
 		ctx := CheckContext{SubjectFacts: map[string]map[string]any{

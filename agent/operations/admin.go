@@ -269,6 +269,21 @@ func LoadRequest(paths Paths, p *Policy, code string, now time.Time) (*Plan, err
 	return &plan, nil
 }
 
+// checkPlanValues refuses a plan that fixes a value its action would refuse on this host.
+func checkPlanValues(plan *Plan, p *Policy) error {
+	for _, a := range plan.Actions {
+		check := Actions[a.Action].checkArgs
+		if check == nil {
+			continue
+		}
+		err := check(p, a.Args)
+		if err != nil {
+			return fmt.Errorf("this host would refuse %s: %w", a.Action, err)
+		}
+	}
+	return nil
+}
+
 // NewOnceGrant turns an approved plan into a once grant, not yet saved.
 func NewOnceGrant(p *Policy, plan *Plan, now time.Time, by string) (*Grant, error) {
 	groups := GroupsOfPlan(plan)
@@ -276,6 +291,10 @@ func NewOnceGrant(p *Policy, plan *Plan, now time.Time, by string) (*Grant, erro
 		if p.Ceilings[g] == CeilingOff {
 			return nil, fmt.Errorf("%s is off on this host; raise its ceiling first: pmm-operations ceiling %s host", g, g)
 		}
+	}
+	err := checkPlanValues(plan, p)
+	if err != nil {
+		return nil, err
 	}
 	return &Grant{
 		ID: randomID(), Groups: groups, Kind: KindOnce, Plan: plan, Created: now.UTC(), Ends: plan.Expires.UTC(),

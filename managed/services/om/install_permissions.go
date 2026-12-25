@@ -47,6 +47,20 @@ func installPermissionsRule(params installParams) BlockingRule {
 	return mixedRoutesRule(installTargets(params))
 }
 
+// installPathRootsRule blocks an install whose data or log folder a target node's helper would refuse to create.
+func installPathRootsRule(params installParams) BlockingRule {
+	return func(ctx CheckContext) RuleResult {
+		for _, nodeID := range params.NodeIDs {
+			perms := parseAgentPermissions(ctx.SubjectFacts[nodeID][factAgentPermissions])
+			if perms.helperRoute() == "" || (perms.allowsPath(params.DataPath) && perms.allowsPath(path.Dir(params.LogPath))) {
+				continue
+			}
+			return RuleResult{Blocked: true, Reason: reasonPermissionsPathRoots, Path: nodeID}
+		}
+		return RuleResult{}
+	}
+}
+
 // installPermissionGate seals the install's route and the approval requests its helper hosts wait on.
 func installPermissionGate(op *models.OmOperation, subjectFacts map[string]map[string]any, now time.Time) (PermissionOutcome, error) {
 	return permissionGate(op, installTargets(installParamsOf(op)), installPermissionGroups, subjectFacts, now)

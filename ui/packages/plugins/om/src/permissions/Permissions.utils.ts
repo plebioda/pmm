@@ -15,6 +15,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { needsElevationFix } from '../components/ElevationFix';
 import type {
   OmAgentElevation,
   OmInventoryHost,
@@ -118,6 +119,20 @@ export function dropTakesPermanent(
 ): boolean {
   const selected = grant ? [grant] : (perms?.grants ?? []);
   return selected.some((g) => g.kind === 'permanent');
+}
+
+/** Whether the host's Operations helper does its root work, so the agent itself needs no sudo access. */
+export function helperReady(host: OmInventoryHost): boolean {
+  const perms = readHostPermissions(host);
+  return (
+    perms?.state === 'ready' &&
+    (perms.elevation === 'sudo' || perms.elevation === 'socket')
+  );
+}
+
+/** Whether the host's agent lacks root access and no helper stands in for it, so the sudo remediation applies. */
+export function hostNeedsElevationFix(host: OmInventoryHost): boolean {
+  return needsElevationFix(host.agent_elevation) && !helperReady(host);
 }
 
 /** Whether the host's agent can already do anything as root, helper or not. */

@@ -21,6 +21,7 @@ import {
   dropTakesPermanent,
   groupState,
   permissionTotals,
+  hostNeedsElevationFix,
   readHostPermissions,
   waitingRequests,
   type HostPermissions,
@@ -46,6 +47,24 @@ const withPerms = (perms: Partial<HostPermissions>) =>
 
 const stateOf = (h: OmInventoryHost, group = 'mongodb-config' as const) =>
   groupState(h, readHostPermissions(h), group);
+
+describe('hostNeedsElevationFix', () => {
+  it('asks for sudo access only where no ready helper does the root work', () => {
+    expect(hostNeedsElevationFix(host())).toBe(true);
+    expect(hostNeedsElevationFix(withPerms({ elevation: 'sudo' }))).toBe(false);
+    expect(hostNeedsElevationFix(withPerms({ elevation: 'socket' }))).toBe(
+      false
+    );
+    expect(
+      hostNeedsElevationFix(
+        withPerms({ state: 'no_policy', elevation: 'sudo' })
+      )
+    ).toBe(true);
+    expect(
+      hostNeedsElevationFix(host({ agent_elevation: 'AGENT_ELEVATION_ROOT' }))
+    ).toBe(false);
+  });
+});
 
 describe('groupState', () => {
   it('calls an agent that can already run anything unrestricted, helper or not', () => {

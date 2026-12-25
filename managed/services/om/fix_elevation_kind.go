@@ -118,14 +118,18 @@ func fixElevationCheckSet(params fixElevationParams) CheckSet {
 }
 
 // fixElevationRule blocks when a target data-bearing member runs a pmm-agent that cannot become root; a member
-// with no elevation fact yet is left for a later scan, and an arbiter is skipped.
+// with no elevation fact yet is left for a later scan; an arbiter and a host whose helper is ready are skipped.
 func fixElevationRule(params fixElevationParams) BlockingRule {
 	return func(ctx CheckContext) RuleResult {
 		for _, member := range params.Members {
 			if member.IsArbiter || member.ServiceID == nil {
 				continue
 			}
-			elevation, ok := ctx.SubjectFacts[member.MemberID][factAgentElevation].(string)
+			facts := ctx.SubjectFacts[member.MemberID]
+			if parseAgentPermissions(facts[factAgentPermissions]).helperRoute() != "" {
+				continue
+			}
+			elevation, ok := facts[factAgentElevation].(string)
 			if !ok || elevation == "" {
 				continue
 			}

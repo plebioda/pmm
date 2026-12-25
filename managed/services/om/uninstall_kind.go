@@ -187,6 +187,7 @@ func uninstallReadinessCheckSet(op *models.OmOperation) CheckSet {
 			boolFactRule(factHostReachable, uninstallReasonHostUnreachable),
 			uninstallElevationRule(params),
 			mixedRoutesRule(uninstallTargets(params)),
+			groupsOffRule(uninstallTargets(params), uninstallPermissionGroups),
 			uninstallPackageDriftRule(params),
 		},
 	}

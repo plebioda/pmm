@@ -116,6 +116,21 @@ func TestFixElevationRule(t *testing.T) {
 		assert.False(t, result.Blocked)
 	})
 
+	t.Run("skips a member whose helper does the root work", func(t *testing.T) {
+		result := rule(CheckContext{SubjectFacts: map[string]map[string]any{
+			"m-1": {factAgentElevation: elevationSudoLimited, factAgentPermissions: helperNoGrants},
+			"m-2": {factAgentElevation: elevationRoot},
+		}})
+		assert.Equal(t, RuleResult{}, result)
+	})
+
+	t.Run("blocks a limited sudo member whose helper is not ready", func(t *testing.T) {
+		result := rule(CheckContext{SubjectFacts: map[string]map[string]any{
+			"m-1": {factAgentElevation: elevationSudoLimited, factAgentPermissions: `{"state":"no_policy"}`},
+		}})
+		assert.Equal(t, RuleResult{Blocked: true, Reason: elevationReasonSudoLimited, Path: "m-1"}, result)
+	})
+
 	t.Run("skips an agentless member with no service", func(t *testing.T) {
 		agentlessRule := fixElevationRule(fixElevationParams{Members: []fixElevationMember{
 			{MemberID: "m-1", Host: "mongo-1:27017", ServiceID: &svc1},

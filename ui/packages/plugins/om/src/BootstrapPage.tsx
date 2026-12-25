@@ -74,16 +74,13 @@ import {
   useTriggerHostBootstrap,
 } from './inventoryHooks';
 import { useOmProjects } from './projectHooks';
-import {
-  ElevationFix,
-  ELEVATION_REASON,
-  needsElevationFix,
-} from './components/ElevationFix';
+import { ElevationFix, ELEVATION_REASON } from './components/ElevationFix';
 import { NodeNamesLinked } from './components/NodeNamesLinked';
 import { SecurityPosture } from './components/SecurityPosture';
 import { HostReadiness } from './components/HostReadiness';
 import { useOmTopology } from './topologyHooks';
 import { useOmBase } from './useOmBase';
+import { hostNeedsElevationFix } from './permissions/Permissions.utils';
 import type { OmBootstrapMemberConfig, OmHostRow } from './types';
 import { OmError } from './components/OmError';
 
@@ -362,13 +359,11 @@ export const BootstrapPage = () => {
   // blocks that can only be fixed on the node itself: the operator grants root below
   // and re-scans, rather than being sent back to change the selection.
   const elevationBlockedHosts = useMemo(
-    () =>
-      blockedHosts.filter((host) => needsElevationFix(host.agent_elevation)),
+    () => blockedHosts.filter((host) => hostNeedsElevationFix(host)),
     [blockedHosts]
   );
   const otherBlockedHosts = useMemo(
-    () =>
-      blockedHosts.filter((host) => !needsElevationFix(host.agent_elevation)),
+    () => blockedHosts.filter((host) => !hostNeedsElevationFix(host)),
     [blockedHosts]
   );
   const refresh = useRefreshInventory();

@@ -27,11 +27,13 @@ import (
 
 // ActionDef is one named privileged action and the checks it makes.
 type ActionDef struct {
-	Group     Group
-	Args      []string
-	Describe  string
-	Why       string
-	run       func(x *actionCtx, args map[string]string) (*Receipt, error)
+	Group    Group
+	Args     []string
+	Describe string
+	Why      string
+	run      func(x *actionCtx, args map[string]string) (*Receipt, error)
+	// checkArgs refuses values the host's policy rules out; an absent value passes, since a plan may leave it open.
+	checkArgs func(p *Policy, args map[string]string) error
 	createdBy func(p Paths, rec *Records, args map[string]string) string
 }
 
@@ -64,13 +66,13 @@ func init() {
 			Group: GroupPackages, Args: []string{"line"},
 			Describe: "Enable one Percona Server for MongoDB release line from Percona's repository.",
 			Why:      "repository configuration is root-owned",
-			run:      releaseLine,
+			run:      releaseLine, checkArgs: checkReleaseLine,
 		},
 		"packages.install": {
 			Group: GroupPackages, Args: []string{"version"},
 			Describe: "Install Percona Server for MongoDB, after a dry run that must remove nothing and upgrade nothing else.",
 			Why:      "the package manager runs as root",
-			run:      installPackages,
+			run:      installPackages, checkArgs: checkVersion,
 		},
 		"config.write": {
 			Group: GroupConfig, Args: []string{"sha256"},
@@ -88,7 +90,7 @@ func init() {
 			Group: GroupConfig, Args: []string{"path"},
 			Describe: "Create a data or log folder under the host's path roots, owned by mongod.",
 			Why:      "the folders lie in root-owned parents",
-			run:      createDataDir,
+			run:      createDataDir, checkArgs: checkDirPath,
 		},
 		"marker.set": {
 			Group: GroupConfig, Args: []string{"run_id"},
@@ -142,10 +144,39 @@ func packageFamily() string {
 	}
 }
 
+func checkReleaseLine(_ *Policy, args map[string]string) error {
+	line, ok := args["line"]
+	if ok && !slices.Contains(releaseLines, line) {
+		return refuse("release line %s is not one of %s", Sanitize(line), strings.Join(releaseLines, " "))
+	}
+	return nil
+}
+
+func checkVersion(_ *Policy, args map[string]string) error {
+	version := args["version"]
+	if version != "" && !versionPattern.MatchString(version) {
+		return refuse("version is malformed")
+	}
+	return nil
+}
+
+func checkDirPath(p *Policy, args map[string]string) error {
+	path, ok := args["path"]
+	if ok && underRoot(path, p.PathRoots) == "" {
+		return refuse("%s is outside the host's path roots %s; a host admin can add one: pmm-operations paths add <root>",
+			Sanitize(path), strings.Join(p.PathRoots, " "))
+	}
+	return nil
+}
+
 func releaseLine(x *actionCtx, args map[string]string) (*Receipt, error) {
-	line := args["line"]
-	if !slices.Contains(releaseLines, line) {
+	line, ok := args["line"]
+	if !ok {
 		return nil, refuse("release line must be one of %s", strings.Join(releaseLines, " "))
+	}
+	err := checkReleaseLine(x.policy, args)
+	if err != nil {
+		return nil, err
 	}
 	var out strings.Builder
 	if !pathExists("/usr/bin/percona-release") {
@@ -202,8 +233,9 @@ func installedPSMDB(x *actionCtx, family string) ([]string, error) {
 
 func installPackages(x *actionCtx, args map[string]string) (*Receipt, error) {
 	version := args["version"]
-	if version != "" && !versionPattern.MatchString(version) {
-		return nil, refuse("version is malformed")
+	err := checkVersion(x.policy, args)
+	if err != nil {
+		return nil, err
 	}
 	family := packageFamily()
 	before, err := installedPSMDB(x, family)
@@ -474,11 +506,15 @@ func hashLabel(h string) string {
 }
 
 func createDataDir(x *actionCtx, args map[string]string) (*Receipt, error) {
-	path := args["path"]
-	root := underRoot(path, x.policy.PathRoots)
-	if root == "" {
-		return nil, refuse("%s is outside the host's path roots %s", Sanitize(path), strings.Join(x.policy.PathRoots, " "))
+	path, ok := args["path"]
+	if !ok {
+		return nil, refuse("a folder needs a path")
 	}
+	err := checkDirPath(x.policy, args)
+	if err != nil {
+		return nil, err
+	}
+	root := underRoot(path, x.policy.PathRoots)
 	uid, gid, err := x.e.lookup(mongodUser)
 	if err != nil {
 		return nil, err

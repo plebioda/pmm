@@ -29,11 +29,7 @@ import {
   Typography,
 } from '@mui/material';
 import { OmError } from './OmError';
-import {
-  ElevationFix,
-  ELEVATION_ERROR_CODES,
-  needsElevationFix,
-} from './ElevationFix';
+import { ElevationFix, ELEVATION_ERROR_CODES } from './ElevationFix';
 import {
   useAbandonOperation,
   useOmOperation,
@@ -42,6 +38,7 @@ import {
   useTriggerElevationFix,
 } from '../operationHooks';
 import { useOmInventoryHosts } from '../inventoryHooks';
+import { hostNeedsElevationFix } from '../permissions/Permissions.utils';
 import type { OmInventoryService } from '../types';
 
 /** Whether a cluster service only votes, so a host that runs only it carries no agent to fix. */
@@ -107,7 +104,7 @@ export const FixElevationDialog = ({
   const blockedHosts = (hosts.data ?? []).filter(
     (host) =>
       !host.is_pmm_server_node &&
-      needsElevationFix(host.agent_elevation) &&
+      hostNeedsElevationFix(host) &&
       host.services.some(
         (service) =>
           service.om_cluster_id === clusterId && !isArbiterService(service)

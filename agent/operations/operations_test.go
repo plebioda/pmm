@@ -221,6 +221,37 @@ func TestValidatePlan(t *testing.T) {
 	assert.ErrorContains(t, ValidatePlan(p, now), "code is malformed")
 }
 
+func TestApproveRefusesValuesTheHostRulesOut(t *testing.T) {
+	h := newTestHost(t)
+	for name, tc := range map[string]struct {
+		action PlanAction
+		want   string
+	}{
+		"path outside the roots": {
+			PlanAction{Action: "dirs.create", Args: map[string]string{"path": "/srv/mongo"}, Max: 1},
+			"this host would refuse dirs.create: /srv/mongo is outside the host's path roots " +
+				"/var/lib/mongo /var/lib/mongodb /var/log/mongo /var/log/mongodb; a host admin can add one: pmm-operations paths add <root>",
+		},
+		"unknown release line": {
+			PlanAction{Action: "packages.release_line", Args: map[string]string{"line": "psmdb-99"}, Max: 1},
+			"this host would refuse packages.release_line: release line psmdb-99 is not one of psmdb-60 psmdb-70 psmdb-80",
+		},
+		"malformed version": {
+			PlanAction{Action: "packages.install", Args: map[string]string{"version": "latest"}, Max: 1},
+			"this host would refuse packages.install: version is malformed",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewOnceGrant(h.policy, &Plan{OperationID: "op-1", Actions: []PlanAction{tc.action}}, h.now, "root")
+			assert.EqualError(t, err, tc.want)
+		})
+	}
+
+	open := &Plan{OperationID: "op-1", Actions: []PlanAction{{Action: "dirs.create", Max: 1}, {Action: "packages.install", Max: 1}}}
+	_, err := NewOnceGrant(h.policy, open, h.now, "root")
+	require.NoError(t, err, "a value the plan leaves open is checked when the action runs")
+}
+
 func TestConfigWrite(t *testing.T) {
 	h := newTestHost(t)
 	h.grant(KindFor, time.Hour, GroupConfig)

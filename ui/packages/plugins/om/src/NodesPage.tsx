@@ -60,11 +60,7 @@ import { ScanProgress } from './components/ScanProgress';
 import { NotOnboardedDialog } from './components/NotOnboardedDialog';
 import { OmHeader } from './components/OmHeader';
 import { ScanFailureDetail } from './components/ScanFailureDetail';
-import {
-  ElevationFix,
-  ELEVATION_REASON,
-  needsElevationFix,
-} from './components/ElevationFix';
+import { ElevationFix, ELEVATION_REASON } from './components/ElevationFix';
 import { Unavailable } from './components/Unavailable';
 import { formatCompactDuration, pluralize } from './format';
 import {
@@ -98,6 +94,10 @@ import { isBootstrapRunActive } from './api';
 import { useScanConflict } from './ScanFeedback';
 import { AdminAction } from './components/AdminAction';
 import { useOmBase } from './useOmBase';
+import {
+  helperReady,
+  hostNeedsElevationFix,
+} from './permissions/Permissions.utils';
 import type { OmHostRow } from './types';
 import { OmError } from './components/OmError';
 
@@ -266,6 +266,10 @@ const ExecutorCell = ({
  */
 const BUSY_TITLE = 'Already part of an install in progress.';
 
+/** What Ready means on a node whose Operations helper does the root work. */
+const HELPER_READY_TITLE =
+  'Root actions on this node go through its Operations helper; a host admin grants them. See Permissions.';
+
 /** Why a cluster's Uninstall is disabled: it already has an operation holding it. */
 const CLUSTER_BUSY_TITLE = 'This cluster already has an operation in progress.';
 
@@ -330,7 +334,7 @@ const installableAfterElevationFix = (row: OmHostRow): boolean =>
   !row.automation_eligible &&
   !row.is_pmm_server_node &&
   row.database_state === 'installable' &&
-  needsElevationFix(row.agent_elevation);
+  hostNeedsElevationFix(row);
 
 /** Why the bulk Install cannot start on this selection, or `null` when it can. */
 const bulkInstallBlockedTitle = (
@@ -377,6 +381,18 @@ function failureStatement(failure: ScanFailure): string {
   return `${parts.join(', ')}: ${failure.shortReason}`;
 }
 
+/** Ready, saying on hover when a host admin approves each operation because a helper does the root work. */
+const ReadyChip = ({ row }: { row: OmHostRow }) => {
+  const chip = (
+    <Chip size="small" color="success" variant="outlined" label="Ready" />
+  );
+  return helperReady(row) ? (
+    <Tooltip title={HELPER_READY_TITLE}>{chip}</Tooltip>
+  ) : (
+    chip
+  );
+};
+
 const AutomationCell = ({ row, busy }: { row: OmHostRow; busy: boolean }) => {
   if (busy) {
     return (
@@ -393,14 +409,12 @@ const AutomationCell = ({ row, busy }: { row: OmHostRow; busy: boolean }) => {
     );
   }
   if (row.automation_eligible) {
-    return (
-      <Chip size="small" color="success" variant="outlined" label="Ready" />
-    );
+    return <ReadyChip row={row} />;
   }
   // An agent that cannot gain root needs attention wherever it sits, a monitored
   // member included: import still needs that access. The fix lives in the row's
   // detail panel and the install wizard, so the chip carries the reason on hover.
-  if (needsElevationFix(row.agent_elevation) && !row.is_pmm_server_node) {
+  if (hostNeedsElevationFix(row) && !row.is_pmm_server_node) {
     return (
       <Tooltip title={ELEVATION_REASON}>
         <Chip size="small" color="warning" label="Needs attention" />
@@ -416,9 +430,7 @@ const AutomationCell = ({ row, busy }: { row: OmHostRow; busy: boolean }) => {
     !row.is_pmm_server_node &&
     !describeScanFailure(row.freshness)
   ) {
-    return (
-      <Chip size="small" color="success" variant="outlined" label="Ready" />
-    );
+    return <ReadyChip row={row} />;
   }
   // The rest of by-design is genuinely off limits to automation: the PMM Server's own
   // node, or a node carrying a mongod Operations did not install. Only a fault gets the
@@ -709,23 +721,21 @@ const HostDetail = ({ row }: { row: OmHostRow }) => {
           </Stack>
         )}
       </Box>
-      {!row.automation_eligible &&
-        needsElevationFix(row.agent_elevation) &&
-        !row.is_pmm_server_node && (
-          <Box>
-            <Typography variant="subtitle2" gutterBottom color="warning.main">
-              Automation access
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              {ELEVATION_REASON} Grant it, then Scan the node to re-check.
-            </Typography>
-            <ElevationFix
-              host={row.name}
-              user={row.agent_user}
-              elevation={row.agent_elevation}
-            />
-          </Box>
-        )}
+      {hostNeedsElevationFix(row) && !row.is_pmm_server_node && (
+        <Box>
+          <Typography variant="subtitle2" gutterBottom color="warning.main">
+            Automation access
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {ELEVATION_REASON} Grant it, then Scan the node to re-check.
+          </Typography>
+          <ElevationFix
+            host={row.name}
+            user={row.agent_user}
+            elevation={row.agent_elevation}
+          />
+        </Box>
+      )}
       {row.unregistered_mongods.length > 0 && (
         <Box>
           <Typography variant="subtitle2" gutterBottom color="warning.main">

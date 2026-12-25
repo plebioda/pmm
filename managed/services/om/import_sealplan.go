@@ -76,7 +76,12 @@ func annotateMemberElevation(members []importMember, subjectFacts map[string]map
 		if !ok {
 			continue
 		}
-		if elevation, ok := facts[factAgentElevation].(string); ok && members[i].AgentElevation != elevation {
+		elevation, ok := facts[factAgentElevation].(string)
+		if parseAgentPermissions(facts[factAgentPermissions]).helperRoute() != "" {
+			// The helper does the member's root work, so the agent's own reach is not a fault to report.
+			elevation = ""
+		}
+		if ok && members[i].AgentElevation != elevation {
 			members[i].AgentElevation = elevation
 			changed = true
 		}

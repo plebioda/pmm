@@ -57,6 +57,17 @@ const (
 // reasonPermissionsMixedRoutes blocks an operation whose hosts do not all route root work the same way.
 const reasonPermissionsMixedRoutes = "permissions_mixed_routes"
 
+// ceilingOff is a group's ceiling on a host whose admin never lets it be granted.
+const ceilingOff = "off"
+
+// reasonPermissionsOff blocks an operation that needs a group a host admin has turned off.
+const reasonPermissionsOff = "a host admin has turned off permissions this operation needs on a target node; " +
+	"see the node on the Permissions page"
+
+// reasonPermissionsPathRoots blocks an install whose folders a host admin has not allowed the helper to create.
+const reasonPermissionsPathRoots = "the data or log path is outside the folders a target node allows; " +
+	"a host admin can allow one with: sudo pmm-operations paths add <folder>"
+
 // permissionPlanLength is how long a host admin has to approve a plan before PMM asks again with a new code.
 const permissionPlanLength = 2 * time.Hour
 
@@ -79,6 +90,8 @@ type agentPermissions struct {
 	Version   string                  `json:"version,omitempty"`
 	Account   string                  `json:"account,omitempty"`
 	Elevation string                  `json:"elevation,omitempty"`
+	Ceilings  map[string]string       `json:"ceilings,omitempty"`
+	PathRoots []string                `json:"path_roots,omitempty"`
 	Granted   []string                `json:"granted,omitempty"`
 	Grants    []agentPermissionsGrant `json:"grants,omitempty"`
 	Error     string                  `json:"error,omitempty"`
@@ -233,6 +246,30 @@ func targetRoutes(targets []permissionTarget, subjectFacts map[string]map[string
 		routes[target.NodeID] = route
 	}
 	return routes
+}
+
+// allowsPath reports whether path is, or lies in, one of the folders the host's helper may create under; a host
+// that reported no folders is left to the helper's own check.
+func (p agentPermissions) allowsPath(path string) bool {
+	return len(p.PathRoots) == 0 || slices.ContainsFunc(p.PathRoots, func(root string) bool {
+		return path == root || strings.HasPrefix(path, root+"/")
+	})
+}
+
+// groupsOffRule blocks an operation that needs a group turned off on a helper host, which no approval could grant.
+func groupsOffRule(targets []permissionTarget, groups []string) BlockingRule {
+	return func(ctx CheckContext) RuleResult {
+		for _, target := range targets {
+			perms := parseAgentPermissions(ctx.SubjectFacts[target.Subject][factAgentPermissions])
+			if perms.helperRoute() == "" {
+				continue
+			}
+			if slices.ContainsFunc(groups, func(group string) bool { return perms.Ceilings[group] == ceilingOff }) {
+				return RuleResult{Blocked: true, Reason: reasonPermissionsOff, Path: target.NodeID}
+			}
+		}
+		return RuleResult{}
+	}
 }
 
 // mixedRoutesRule blocks an operation whose hosts route root work differently, since an operation takes one route.

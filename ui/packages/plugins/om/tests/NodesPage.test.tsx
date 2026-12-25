@@ -712,6 +712,31 @@ describe('NodesPage', () => {
       expect(within(row).queryByText('Not a target')).toBeNull();
     });
 
+    it('is Ready, with no sudoers advice, when the node has an Operations helper', () => {
+      renderPage([
+        host({
+          automation_eligible: false,
+          automation_blocked_by_design: true,
+          services: [managedService()],
+          agent_elevation: 'AGENT_ELEVATION_SUDO_LIMITED',
+          observed: {
+            'agent.permissions': JSON.stringify({
+              state: 'ready',
+              elevation: 'sudo',
+            }),
+          },
+        }),
+      ]);
+
+      const row = rowFor('node00');
+      expect(within(row).getByLabelText(/Operations helper/)).toHaveTextContent(
+        'Ready'
+      );
+      expect(within(row).queryByText('Needs attention')).toBeNull();
+      expand('node00');
+      expect(screen.queryByText('Automation access')).toBeNull();
+    });
+
     it('keeps Install MongoDB usable on an installable node that only needs root', () => {
       renderPage([
         host({

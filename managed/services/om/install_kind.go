@@ -140,7 +140,12 @@ func installReadinessCheckSet(params installParams) CheckSet {
 			CheckFact{Name: factAgentElevation, MaxAge: installFactMaxAge},
 			CheckFact{Name: factAgentPermissions, MaxAge: installFactMaxAge},
 		)
-		rules = append(rules, installPermissionsRule(params), installElevationRule(params))
+		rules = append(rules,
+			installPermissionsRule(params),
+			groupsOffRule(installTargets(params), installPermissionGroups),
+			installPathRootsRule(params),
+			installElevationRule(params),
+		)
 	}
 	return CheckSet{Facts: facts, Rules: rules}
 }
