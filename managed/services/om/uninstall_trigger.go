@@ -253,10 +253,10 @@ func sealUninstallPlan(tx *reform.TX, cluster *models.OmCluster) ([]byte, error)
 	members := make([]uninstallMember, 0, len(memberRows))
 	for _, row := range memberRows {
 		member := row.(*models.OmClusterMember) //nolint:forcetypeassert
-		plan := uninstallMember{MemberID: member.ID, Host: member.Host, MarkerPath: uninstallMarkerPath}
-		if member.NodeID != nil {
-			plan.NodeID = *member.NodeID
+		if member.NodeID == nil || *member.NodeID == "" {
+			return nil, status.Errorf(codes.FailedPrecondition, "member %s has no node in PMM to uninstall from", member.Host)
 		}
+		plan := uninstallMember{MemberID: member.ID, NodeID: *member.NodeID, Host: member.Host, MarkerPath: uninstallMarkerPath}
 		plan.Packages = install.Packages
 		plan.DataPath = install.DataPath
 		plan.LogPath = install.LogPath

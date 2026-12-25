@@ -20,6 +20,7 @@ import { permissionDropBody } from '../src/inventoryHooks';
 import {
   dropTakesPermanent,
   groupState,
+  historyLine,
   permissionTotals,
   hostNeedsElevationFix,
   readHostPermissions,
@@ -198,6 +199,8 @@ describe('dropping a permanent grant', () => {
     path_roots: [],
     granted: [],
     grants: [grant('a', 'for'), grant('b', 'permanent')],
+    unrecorded: false,
+    history: [],
   } as HostPermissions;
 
   it('knows which drops take a permanent grant', () => {
@@ -217,5 +220,42 @@ describe('dropping a permanent grant', () => {
     expect(
       permissionDropBody({ nodeId: 'n', grantId: 'a', confirmPermanent: false })
     ).toEqual({ grant_id: 'a' });
+  });
+});
+
+describe('historyLine', () => {
+  const at = { time: '2026-12-22T10:00:00Z' };
+
+  it('says what a grant was used for, and how often it failed', () => {
+    expect(
+      historyLine({
+        ...at,
+        event: 'use',
+        operation_id: 'op-1',
+        count: 7,
+        failed: 1,
+      })
+    ).toBe('Ran 7 actions, 1 failed: operation op-1');
+    expect(historyLine({ ...at, event: 'use', count: 1 })).toBe('Ran 1 action');
+  });
+
+  it('names who did it and what was refused', () => {
+    expect(
+      historyLine({ ...at, event: 'drop', grant_id: 'a', by: 'pmm:alice' })
+    ).toBe('Dropped - by pmm:alice');
+    expect(
+      historyLine({
+        ...at,
+        event: 'refused',
+        action: 'remove.data',
+        detail: 'no grant',
+        count: 3,
+        by: 'pmm-agent',
+      })
+    ).toBe('Refused 3 times: remove.data, no grant - by pmm-agent');
+  });
+
+  it('shows an event it does not know by its own name', () => {
+    expect(historyLine({ ...at, event: 'rotated' })).toBe('rotated');
   });
 });

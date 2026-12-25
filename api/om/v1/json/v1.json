@@ -4690,6 +4690,12 @@
                         "type": "string",
                         "format": "date-time",
                         "x-order": 10
+                      },
+                      "kept": {
+                        "description": "What a succeeded removal step left on its host, and why. Unset when it removed everything.",
+                        "type": "string",
+                        "x-nullable": true,
+                        "x-order": 11
                       }
                     }
                   },

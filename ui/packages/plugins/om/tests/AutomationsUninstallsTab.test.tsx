@@ -15,7 +15,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutomationsPage } from '../src/AutomationsPage';
@@ -84,7 +84,7 @@ const report = (): OmUninstallReport => ({
   ],
 });
 
-const step = (name: string, status: string) => ({
+const step = (name: string, status: string, kept?: string) => ({
   id: `s-${name}`,
   target_kind: 'member',
   target_id: 'm0',
@@ -93,6 +93,7 @@ const step = (name: string, status: string) => ({
   attempt: 1,
   status,
   epoch: 1,
+  kept,
 });
 
 const detail = (
@@ -234,6 +235,23 @@ describe('AutomationsPage uninstalls', () => {
     expect(screen.getByText('step_failed')).toBeInTheDocument();
     expect(
       screen.getByLabelText('Removing packages, files, logs and data: Failed')
+    ).toBeInTheDocument();
+  });
+
+  it('lists what a removal left on a node, and nothing when it left nothing', () => {
+    open('?tab=uninstalls&expand=op-1');
+    expect(screen.queryByText('Left on the nodes')).toBeNull();
+    cleanup();
+
+    useOmOperation.mockReturnValue({
+      data: detail([
+        step('uninstall_remove', 'succeeded', '/srv/log was there before'),
+      ]),
+    });
+    open('?tab=uninstalls&expand=op-1');
+    expect(screen.getByText('Left on the nodes')).toBeInTheDocument();
+    expect(
+      screen.getByText('pmm-client-node02: /srv/log was there before')
     ).toBeInTheDocument();
   });
 

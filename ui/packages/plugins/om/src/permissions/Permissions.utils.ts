@@ -51,6 +51,19 @@ export interface HelperGrant {
   by?: string | null;
 }
 
+/** One entry of the host's audit history, repeated uses of a grant folded into one. */
+export interface HelperEvent {
+  time: string;
+  event: string;
+  by?: string;
+  grant_id?: string;
+  operation_id?: string;
+  action?: string;
+  detail?: string;
+  count?: number;
+  failed?: number;
+}
+
 /** The `agent.permissions` fact: what the host's helper allows the agent. */
 export interface HostPermissions {
   state: 'absent' | 'unanswered' | 'no_policy' | 'refused' | 'ready';
@@ -63,6 +76,9 @@ export interface HostPermissions {
   path_roots: string[];
   granted: string[];
   grants: HelperGrant[];
+  /** Whether the host holds a PMM install the helper has no record of. */
+  unrecorded: boolean;
+  history: HelperEvent[];
   error?: string;
 }
 
@@ -105,6 +121,8 @@ export function readHostPermissions(
       path_roots: [],
       granted: [],
       grants: [],
+      unrecorded: false,
+      history: [],
       ...parsed,
     } as HostPermissions;
   } catch {
@@ -238,6 +256,43 @@ export function permissionTotals(
   }
   return totals;
 }
+
+const EVENT_LABEL: Record<string, string> = {
+  approve: 'Plan approved',
+  grant: 'Granted',
+  drop: 'Dropped',
+  expire: 'Grant ended',
+  setup: 'Helper set up',
+  adopt: 'Install recorded',
+  ceiling: 'Ceiling changed',
+  longest: 'Longest grant changed',
+  'default-length': 'Default length changed',
+  paths: 'Allowed folders changed',
+  refused: 'Refused',
+};
+
+/** One history entry as a sentence: what happened, how often, to what and by whom. */
+export function historyLine(event: HelperEvent): string {
+  const count = event.count ?? 1;
+  const times = `${count} ${count === 1 ? 'action' : 'actions'}`;
+  const what =
+    event.event === 'use'
+      ? `Ran ${times}${event.failed ? `, ${event.failed} failed` : ''}`
+      : `${EVENT_LABEL[event.event] ?? event.event}${count > 1 ? ` ${count} times` : ''}`;
+  const subject = [
+    event.action,
+    event.detail,
+    event.operation_id && `operation ${event.operation_id}`,
+  ].filter(Boolean);
+  return [
+    what,
+    subject.length > 0 ? `: ${subject.join(', ')}` : '',
+    event.by ? ` - by ${event.by}` : '',
+  ].join('');
+}
+
+/** What a host admin runs so the helper knows an install made before it was set up. */
+export const ADOPT_COMMAND = 'sudo pmm-operations adopt';
 
 /** The standing grant a host admin runs so installs on the host go ahead for a while. */
 export const STANDING_GRANT_COMMAND =

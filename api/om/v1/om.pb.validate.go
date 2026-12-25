@@ -15721,6 +15721,10 @@ func (m *OperationStep) validate(all bool) error {
 		// no validation rules for TaskHistoryId
 	}
 
+	if m.Kept != nil {
+		// no validation rules for Kept
+	}
+
 	if len(errors) > 0 {
 		return OperationStepMultiError(errors)
 	}

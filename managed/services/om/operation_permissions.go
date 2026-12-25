@@ -68,6 +68,10 @@ const reasonPermissionsOff = "a host admin has turned off permissions this opera
 const reasonPermissionsPathRoots = "the data or log path is outside the folders a target node allows; " +
 	"a host admin can allow one with: sudo pmm-operations paths add <folder>"
 
+// reasonPermissionsUnrecorded blocks an uninstall whose helper would refuse to remove an install it has no record of.
+const reasonPermissionsUnrecorded = "the helper on a target node has no record of this install, so it would remove nothing; " +
+	"a host admin can record it with: sudo pmm-operations adopt"
+
 // permissionPlanLength is how long a host admin has to approve a plan before PMM asks again with a new code.
 const permissionPlanLength = 2 * time.Hour
 
@@ -86,15 +90,17 @@ const approvalCodeLength = 8
 
 // agentPermissions is PMM Extensions' summary of a host helper's check answer.
 type agentPermissions struct {
-	State     string                  `json:"state"`
-	Version   string                  `json:"version,omitempty"`
-	Account   string                  `json:"account,omitempty"`
-	Elevation string                  `json:"elevation,omitempty"`
-	Ceilings  map[string]string       `json:"ceilings,omitempty"`
-	PathRoots []string                `json:"path_roots,omitempty"`
-	Granted   []string                `json:"granted,omitempty"`
-	Grants    []agentPermissionsGrant `json:"grants,omitempty"`
-	Error     string                  `json:"error,omitempty"`
+	State     string            `json:"state"`
+	Version   string            `json:"version,omitempty"`
+	Account   string            `json:"account,omitempty"`
+	Elevation string            `json:"elevation,omitempty"`
+	Ceilings  map[string]string `json:"ceilings,omitempty"`
+	PathRoots []string          `json:"path_roots,omitempty"`
+	Granted   []string          `json:"granted,omitempty"`
+	// Unrecorded is whether the host holds a PMM install the helper has no record of.
+	Unrecorded bool                    `json:"unrecorded,omitempty"`
+	Grants     []agentPermissionsGrant `json:"grants,omitempty"`
+	Error      string                  `json:"error,omitempty"`
 }
 
 // agentPermissionsGrant is one active grant on a host.

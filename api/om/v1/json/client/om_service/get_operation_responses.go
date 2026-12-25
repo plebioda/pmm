@@ -1124,6 +1124,9 @@ type GetOperationOKBodyStepsItems0 struct {
 	// When it finished. Unset while it runs.
 	// Format: date-time
 	FinishedAt strfmt.DateTime `json:"finished_at,omitempty"`
+
+	// What a succeeded removal step left on its host, and why. Unset when it removed everything.
+	Kept *string `json:"kept,omitempty"`
 }
 
 // Validate validates this get operation OK body steps items0

@@ -17,6 +17,7 @@ package om
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -318,7 +319,7 @@ func residualHostStatusToProto(s models.OmResidualHostStatus) omv1.ResidualHostS
 	}
 }
 
-// operationStepToProto maps a step row to its wire form; the executor result payload is withheld.
+// operationStepToProto maps a step row to its wire form; the executor result payload is withheld, except what a removal kept.
 func operationStepToProto(step *models.OmOperationStep) *omv1.OperationStep {
 	return &omv1.OperationStep{
 		Id:            step.ID,
@@ -332,7 +333,21 @@ func operationStepToProto(step *models.OmOperationStep) *omv1.OperationStep {
 		TaskHistoryId: step.TaskHistoryID,
 		DispatchedAt:  optTimestamp(step.DispatchedAt),
 		FinishedAt:    optTimestamp(step.FinishedAt),
+		Kept:          keptOnHost(step),
 	}
+}
+
+// keptOnHost is what a succeeded removal step said it left on its host, nil when it said nothing.
+func keptOnHost(step *models.OmOperationStep) *string {
+	if step.Status != models.OmStepSucceeded || step.Step != uninstallRemoveStep {
+		return nil
+	}
+	ref := hostStepRef{}
+	err := json.Unmarshal(step.Result, &ref)
+	if err != nil || ref.Detail == "" {
+		return nil
+	}
+	return &ref.Detail
 }
 
 // optTimestamp maps a nullable time to a proto timestamp, leaving an unset time nil.

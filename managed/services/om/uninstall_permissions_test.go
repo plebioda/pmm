@@ -218,3 +218,35 @@ func TestWithPermissionsKeepsTheOtherParams(t *testing.T) {
 	_, err = withPermissions([]byte(`[]`), perms)
 	require.ErrorContains(t, err, "failed to read the operation params")
 }
+
+func TestUnrecordedInstallRule(t *testing.T) {
+	t.Parallel()
+	rule := unrecordedInstallRule(uninstallTargets(helperUninstallParams()))
+	for name, tc := range map[string]struct {
+		facts string
+		want  RuleResult
+	}{
+		"a helper with a record": {`{"state":"ready","elevation":"sudo"}`, RuleResult{}},
+		"a helper without one": {
+			`{"state":"ready","elevation":"sudo","unrecorded":true}`,
+			RuleResult{Blocked: true, Reason: reasonPermissionsUnrecorded, Path: "node-a"},
+		},
+		"no helper": {`{"state":"absent","unrecorded":true}`, RuleResult{}},
+	} {
+		ctx := CheckContext{SubjectFacts: map[string]map[string]any{"member-a": {factAgentPermissions: tc.facts}}}
+		assert.Equal(t, tc.want, rule(ctx), name)
+	}
+}
+
+func TestOperationStepKept(t *testing.T) {
+	t.Parallel()
+	result := []byte(`{"submission_id":"sub-1","detail":"/srv/log was there before"}`)
+	step := &models.OmOperationStep{Step: uninstallRemoveStep, Status: models.OmStepSucceeded, Result: result}
+	assert.Equal(t, "/srv/log was there before", operationStepToProto(step).GetKept())
+
+	step.Status = models.OmStepFailed
+	assert.Nil(t, operationStepToProto(step).Kept, "a failure's detail stays withheld")
+
+	step = &models.OmOperationStep{Step: uninstallRemoveStep, Status: models.OmStepSucceeded, Result: []byte(`{"submission_id":"sub-1"}`)}
+	assert.Nil(t, operationStepToProto(step).Kept)
+}

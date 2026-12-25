@@ -975,6 +975,8 @@ export interface OmOperationStep {
   task_history_id?: string | null;
   dispatched_at?: string | null;
   finished_at?: string | null;
+  /** What a succeeded removal step left on its host, and why. */
+  kept?: string | null;
 }
 
 /** One operation with its dispatched steps, from `GET /v1/om/operations/{id}`. */

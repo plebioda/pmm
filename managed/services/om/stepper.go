@@ -278,7 +278,7 @@ func (s *Service) completeSucceededRun(ctx context.Context, run *extensionsBoots
 
 func (s *Service) paramsForStep(ctx context.Context, runID, stepName string) (map[string]string, error) {
 	switch stepName {
-	case "distribute_keyfile":
+	case "distribute_keyfile", "rs_initiate":
 		secret, err := s.ensureBootstrapSecret(ctx, runID)
 		if err != nil {
 			return nil, err
@@ -289,13 +289,13 @@ func (s *Service) paramsForStep(ctx context.Context, runID, stepName string) (ma
 		if err != nil {
 			return nil, err
 		}
-		return map[string]string{"username": secret.MongoDBUsername.Reveal(), "password": secret.MongoDBPassword.Reveal()}, nil
+		return userStepParams(secret, secret.MongoDBUsername.Reveal(), secret.MongoDBPassword.Reveal()), nil
 	case createPmmAutomationUserStep:
 		secret, err := s.ensureBootstrapSecret(ctx, runID)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]string{"username": secret.AutomationUsername.Reveal(), "password": secret.AutomationPassword.Reveal()}, nil
+		return userStepParams(secret, secret.AutomationUsername.Reveal(), secret.AutomationPassword.Reveal()), nil
 	case createAdminUserStep:
 		secret, err := models.FindOmBootstrapSecretByRunID(s.db.Querier, runID)
 		if errors.Is(err, models.ErrNotFound) {
@@ -307,10 +307,15 @@ func (s *Service) paramsForStep(ctx context.Context, runID, stepName string) (ma
 		if secret.AdminPassword.Reveal() == "" {
 			return nil, errAdminPasswordGone
 		}
-		return map[string]string{"username": secret.AdminUsername.Reveal(), "password": secret.AdminPassword.Reveal()}, nil
+		return userStepParams(secret, secret.AdminUsername.Reveal(), secret.AdminPassword.Reveal()), nil
 	default:
 		return nil, nil //nolint:nilnil // "no params needed" is not an error
 	}
+}
+
+// userStepParams gives a user-creating step the keyFile too: before the first user exists it is the only login.
+func userStepParams(secret *models.OmBootstrapSecret, username, password string) map[string]string {
+	return map[string]string{"username": username, "password": password, "key_file_content": secret.KeyFile.Reveal()}
 }
 
 // ensureBootstrapSecret returns runID's stored secret, generating it on first use.

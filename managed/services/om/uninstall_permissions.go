@@ -36,6 +36,20 @@ func uninstallTargets(params uninstallParams) []permissionTarget {
 	return targets
 }
 
+// unrecordedInstallRule blocks an uninstall on a helper host whose helper has no record of the install, such as one
+// made through sudo before the helper was set up.
+func unrecordedInstallRule(targets []permissionTarget) BlockingRule {
+	return func(ctx CheckContext) RuleResult {
+		for _, target := range targets {
+			perms := parseAgentPermissions(ctx.SubjectFacts[target.Subject][factAgentPermissions])
+			if perms.helperRoute() != "" && perms.Unrecorded {
+				return RuleResult{Blocked: true, Reason: reasonPermissionsUnrecorded, Path: target.NodeID}
+			}
+		}
+		return RuleResult{}
+	}
+}
+
 // permissionNode is the node a member's approval request is kept under, its member id when no node is sealed.
 func (m uninstallMember) permissionNode() string {
 	if m.NodeID == "" {

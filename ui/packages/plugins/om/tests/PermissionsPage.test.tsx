@@ -47,7 +47,7 @@ vi.mock('../src/operationHooks', () => ({ useOmOperations }));
 const STANDING = 'a1b2c3d4e5f60718';
 const PERMANENT = '0f1e2d3c4b5a6978';
 
-const permissions = (grants: unknown[]) =>
+const permissions = (grants: unknown[], extra = {}) =>
   JSON.stringify({
     state: 'ready',
     version: '0.1.0',
@@ -64,6 +64,7 @@ const permissions = (grants: unknown[]) =>
     path_roots: ['/var/lib/mongo'],
     granted: [],
     grants,
+    ...extra,
   });
 
 const standing = {
@@ -80,13 +81,13 @@ const permanent = {
   by: 'bob',
 };
 
-const node = (grants: unknown[]): OmInventoryHost =>
+const node = (grants: unknown[], extra = {}): OmInventoryHost =>
   ({
     node_id: 'node-1',
     name: 'node01',
     address: '10.0.0.1',
     agent_elevation: 'AGENT_ELEVATION_NONE',
-    observed: { 'agent.permissions': permissions(grants) },
+    observed: { 'agent.permissions': permissions(grants, extra) },
   }) as unknown as OmInventoryHost;
 
 const rootNode = {
@@ -207,6 +208,34 @@ describe('PermissionsPage', () => {
     expect(
       within(detail).getByText(/An uninstall needs mongodb-remove/)
     ).toBeInTheDocument();
+  });
+
+  it('shows the host history, and the command for an install the helper does not know', () => {
+    show([
+      node([], {
+        unrecorded: true,
+        history: [
+          { time: '2026-12-22T10:00:00Z', event: 'use', count: 2 },
+          { time: '2026-12-22T09:00:00Z', event: 'grant', by: 'alice' },
+        ],
+      }),
+    ]);
+    expand('node01');
+
+    const events = screen.getAllByTestId('om-permissions-event');
+    expect(events).toHaveLength(2);
+    expect(events[0]).toHaveTextContent('Ran 2 actions');
+    expect(events[1]).toHaveTextContent('Granted - by alice');
+    expect(screen.getByText('sudo pmm-operations adopt')).toBeInTheDocument();
+  });
+
+  it('says so when the host has no history', () => {
+    show([node([])]);
+    expand('node01');
+    expect(
+      screen.getByText('The host has recorded nothing yet.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('sudo pmm-operations adopt')).toBeNull();
   });
 
   it('drops one grant only after a confirmation, then shows it pending until the host stops reporting it', async () => {

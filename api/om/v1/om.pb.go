@@ -8962,7 +8962,9 @@ type OperationStep struct {
 	// When it was dispatched. Unset until it is.
 	DispatchedAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=dispatched_at,json=dispatchedAt,proto3" json:"dispatched_at,omitempty"`
 	// When it finished. Unset while it runs.
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	// What a succeeded removal step left on its host, and why. Unset when it removed everything.
+	Kept          *string `protobuf:"bytes,12,opt,name=kept,proto3,oneof" json:"kept,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9072,6 +9074,13 @@ func (x *OperationStep) GetFinishedAt() *timestamppb.Timestamp {
 		return x.FinishedAt
 	}
 	return nil
+}
+
+func (x *OperationStep) GetKept() string {
+	if x != nil && x.Kept != nil {
+		return *x.Kept
+	}
+	return ""
 }
 
 // ListOperationsRequest is the request for ListOperations.
@@ -10449,7 +10458,7 @@ const file_om_v1_om_proto_rawDesc = "" +
 	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"U\n" +
 	"\fResidualHost\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x121\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x19.om.v1.ResidualHostStatusR\x06status\"\x8e\x03\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x19.om.v1.ResidualHostStatusR\x06status\"\xb0\x03\n" +
 	"\rOperationStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vtarget_kind\x18\x02 \x01(\tR\n" +
@@ -10464,8 +10473,10 @@ const file_om_v1_om_proto_rawDesc = "" +
 	"\rdispatched_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\fdispatchedAt\x12;\n" +
 	"\vfinished_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAtB\x12\n" +
-	"\x10_task_history_id\"J\n" +
+	"finishedAt\x12\x17\n" +
+	"\x04kept\x18\f \x01(\tH\x01R\x04kept\x88\x01\x01B\x12\n" +
+	"\x10_task_history_idB\a\n" +
+	"\x05_kept\"J\n" +
 	"\x15ListOperationsRequest\x12\"\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tH\x00R\tclusterId\x88\x01\x01B\r\n" +

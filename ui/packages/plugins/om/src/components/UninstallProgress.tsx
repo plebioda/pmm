@@ -171,6 +171,11 @@ export const UninstallProgress = ({
     steps.find((step) => step.target_id === memberId && step.step === name);
   const done = steps.filter((step) => step.status === 'succeeded').length;
   const total = members.length * UNINSTALL_STEPS.length;
+  const kept = members.flatMap((member) =>
+    steps
+      .filter((step) => step.target_id === member.member_id && step.kept)
+      .map((step) => ({ id: step.id, host: member.host, kept: step.kept }))
+  );
   const failed = live.status === 'failed' || live.status === 'abandoned';
   const active = isOperationProgressing(live);
 
@@ -229,6 +234,16 @@ export const UninstallProgress = ({
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      {kept.length > 0 && (
+        <Stack spacing={0.5}>
+          <Typography variant="subtitle2">Left on the nodes</Typography>
+          {kept.map((item) => (
+            <Typography key={item.id} variant="body2" color="text.secondary">
+              {item.host}: {item.kept}
+            </Typography>
+          ))}
+        </Stack>
       )}
     </Stack>
   );

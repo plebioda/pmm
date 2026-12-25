@@ -1826,6 +1826,8 @@ message OperationStep {
   google.protobuf.Timestamp dispatched_at = 10;
   // When it finished. Unset while it runs.
   google.protobuf.Timestamp finished_at = 11;
+  // What a succeeded removal step left on its host, and why. Unset when it removed everything.
+  optional string kept = 12;
 }
 
 // ListOperationsRequest is the request for ListOperations.

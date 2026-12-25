@@ -48,11 +48,13 @@ import type { OmInventoryHost } from '../types';
 import { pluralize } from '../format';
 import { useTableUrlState } from '../useTableUrlState';
 import {
+  ADOPT_COMMAND,
   GROUP_LABEL,
   PERMISSION_GROUPS,
   STANDING_GRANT_COMMAND,
   dropTakesPermanent,
   groupState,
+  historyLine,
   isUnrestricted,
   permissionTotals,
   readHostPermissions,
@@ -364,6 +366,42 @@ const HostDetail = ({
               />
             </Stack>
           ))}
+        </Section>
+      )}
+      {ready && perms.unrecorded && (
+        <Section title="An install the helper does not know">
+          <Typography variant="body2" color="text.secondary">
+            PMM installed MongoDB here before the helper was set up, so the
+            helper would refuse to remove it. A host admin can record it.
+          </Typography>
+          <HostCommand command={ADOPT_COMMAND} />
+        </Section>
+      )}
+      {ready && (
+        <Section title="History">
+          {perms.history.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              The host has recorded nothing yet.
+            </Typography>
+          ) : (
+            perms.history.map((event, index) => (
+              <Stack
+                key={`${event.time}-${index}`}
+                direction="row"
+                gap={2}
+                data-testid="om-permissions-event"
+              >
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ minWidth: 180 }}
+                >
+                  {formatTime(event.time)}
+                </Typography>
+                <Typography variant="body2">{historyLine(event)}</Typography>
+              </Stack>
+            ))
+          )}
         </Section>
       )}
       {ready && (

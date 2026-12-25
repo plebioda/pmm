@@ -75,7 +75,7 @@ func TestAdminUserCredentials(t *testing.T) {
 
 		params, err := svc.paramsForStep(asService(t.Context()), "run-abc", createAdminUserStep)
 		require.NoError(t, err)
-		assert.Equal(t, map[string]string{"username": "dba", "password": "chosen-secret"}, params)
+		assert.Equal(t, map[string]string{"username": "dba", "password": "chosen-secret", "key_file_content": "keyfile-content"}, params)
 
 		svc.stepBootstrapRun(asService(t.Context()), "run-abc")
 
@@ -117,7 +117,13 @@ func TestAutomationUserCredentials(t *testing.T) {
 		params, err := svc.paramsForStep(asService(t.Context()), "run-abc", createPmmAutomationUserStep)
 		require.NoError(t, err)
 		assert.Equal(t,
-			map[string]string{"username": automationMongoDBUsername, "password": "automation-secret"}, params)
+			map[string]string{
+				"username": automationMongoDBUsername, "password": "automation-secret", "key_file_content": "keyfile-content",
+			}, params)
+
+		params, err = svc.paramsForStep(asService(t.Context()), "run-abc", "rs_initiate")
+		require.NoError(t, err)
+		assert.Equal(t, map[string]string{"key_file_content": "keyfile-content"}, params)
 	})
 }
 
