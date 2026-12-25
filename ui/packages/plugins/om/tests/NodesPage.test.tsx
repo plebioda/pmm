@@ -114,7 +114,6 @@ const managedService = (
   ...overrides,
 });
 
-
 const currentLocation = () => screen.getByTestId('location').textContent;
 
 const renderPage = (hosts: OmInventoryHost[] = [host()], route = '/') => {

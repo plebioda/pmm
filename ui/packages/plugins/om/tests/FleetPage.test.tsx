@@ -28,6 +28,7 @@ vi.mock('../src/fleet-clusters-tab', () => ({
 }));
 vi.mock('../src/FleetServicesTab', () => ({ FleetServicesTab: () => null }));
 vi.mock('../src/components/SyncButton', () => ({ SyncButton: () => null }));
+vi.mock('../src/projectHooks', () => ({ useOmProjects: () => ({ data: [] }) }));
 
 describe('FleetPage', () => {
   it('darkens secondary text for reading on light cards', () => {
