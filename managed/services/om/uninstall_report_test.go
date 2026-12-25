@@ -66,6 +66,10 @@ func TestUninstallMemberReadiness(t *testing.T) {
 			f[factOwnedPackages] = []any{"percona-server-mongodb", "percona-server-mongodb-tools"}
 		}), false, uninstallReadinessReady},
 		{"reachable missing reads as checking", with(func(f map[string]any) { delete(f, factHostReachable) }), false, uninstallReadinessChecking},
+		{"a helper with no record of the install", with(func(f map[string]any) {
+			f[factCanElevate] = false
+			f[factAgentPermissions] = `{"state":"ready","elevation":"sudo","unrecorded":true}`
+		}), false, uninstallReasonUnrecorded},
 		{"a helper route skips elevation", with(func(f map[string]any) { f[factCanElevate] = false }), true, uninstallReadinessReady},
 		{"a helper route still checks the marker", with(func(f map[string]any) { f[factMarkerPresent] = false }), true, uninstallReasonMarkerAbsent},
 	} {

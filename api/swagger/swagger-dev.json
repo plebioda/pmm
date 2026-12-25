@@ -41007,7 +41007,7 @@
                             "x-order": 7
                           },
                           "readiness": {
-                            "description": "This member's readiness: \"ready\", \"checking\" when no fresh scan has reported, or a reason code --\n\"marker_absent\", \"marker_mismatch\", \"host_unreachable\", \"cannot_elevate\" or \"drift\".",
+                            "description": "This member's readiness: \"ready\", \"checking\" when no fresh scan has reported, or a reason code --\n\"marker_absent\", \"marker_mismatch\", \"host_unreachable\", \"cannot_elevate\", \"install_unrecorded\" or \"drift\".",
                             "type": "string",
                             "x-order": 8
                           }

@@ -995,6 +995,7 @@ export type OmUninstallReadiness =
   | 'marker_mismatch'
   | 'host_unreachable'
   | 'cannot_elevate'
+  | 'install_unrecorded'
   | 'drift';
 
 /**

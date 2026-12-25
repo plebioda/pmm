@@ -1202,7 +1202,7 @@ message UninstallReportMember {
   // The packages the teardown purges.
   repeated string packages = 8;
   // This member's readiness: "ready", "checking" when no fresh scan has reported, or a reason code --
-  // "marker_absent", "marker_mismatch", "host_unreachable", "cannot_elevate" or "drift".
+  // "marker_absent", "marker_mismatch", "host_unreachable", "cannot_elevate", "install_unrecorded" or "drift".
   string readiness = 9;
 }
 

@@ -274,6 +274,28 @@ describe('UninstallDialog', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('names the command that records an install the helper does not know', () => {
+    useUninstallReport.mockReturnValue({
+      data: report({
+        ready: false,
+        members: [
+          {
+            member_id: 'm0',
+            host: 'node00',
+            packages: ['percona-server-mongodb'],
+            readiness: 'install_unrecorded',
+          },
+        ],
+      }),
+      isError: false,
+    });
+    useOmOperation.mockReturnValue({
+      data: operation({ status: 'failed', error_code: 'install_unrecorded' }),
+    });
+    open();
+    expect(screen.getByText(/sudo pmm-operations adopt/)).toBeInTheDocument();
+  });
+
   it('offers adopting the live packages when readiness blocked on drift', () => {
     useUninstallReport.mockReturnValue({
       data: report({

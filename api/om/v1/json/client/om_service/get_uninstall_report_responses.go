@@ -683,7 +683,7 @@ type GetUninstallReportOKBodyReportMembersItems0 struct {
 	Packages []string `json:"packages"`
 
 	// This member's readiness: "ready", "checking" when no fresh scan has reported, or a reason code --
-	// "marker_absent", "marker_mismatch", "host_unreachable", "cannot_elevate" or "drift".
+	// "marker_absent", "marker_mismatch", "host_unreachable", "cannot_elevate", "install_unrecorded" or "drift".
 	Readiness string `json:"readiness,omitempty"`
 }
 

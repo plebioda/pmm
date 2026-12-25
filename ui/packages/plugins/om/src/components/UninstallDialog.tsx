@@ -33,6 +33,7 @@ import {
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { OM_ROUTE_AUTOMATIONS } from '../constants';
+import { ADOPT_COMMAND } from '../permissions/Permissions.utils';
 import { useOmBase } from '../useOmBase';
 import { OmError } from './OmError';
 import { PermissionsNeeded } from './PermissionsNeeded';
@@ -67,6 +68,7 @@ const READINESS_LABEL: Record<OmUninstallReadiness, string> = {
   host_unreachable: 'The host is unreachable, so it cannot be torn down.',
   cannot_elevate:
     'The automation agent cannot elevate on this host, so it cannot remove the files.',
+  install_unrecorded: `The helper on this host has no record of this install, so it would remove nothing. A host admin can record it with: ${ADOPT_COMMAND}`,
   drift:
     'The installed packages changed since PMM installed them. Adopt the live set to proceed.',
 };
@@ -76,6 +78,7 @@ const REFUSALS: readonly OmUninstallReadiness[] = [
   'marker_mismatch',
   'host_unreachable',
   'cannot_elevate',
+  'install_unrecorded',
 ];
 
 /** A member's readiness as a status chip: the colour marks the state, never carries the message. */

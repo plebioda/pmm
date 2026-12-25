@@ -103,6 +103,10 @@ func uninstallMemberReadiness(member uninstallMember, facts map[string]any, inst
 	if !reachable {
 		return uninstallReasonHostUnreachable
 	}
+	perms := parseAgentPermissions(facts[factAgentPermissions])
+	if perms.helperRoute() != "" && perms.Unrecorded {
+		return uninstallReasonUnrecorded
+	}
 	if !viaHelper {
 		canElevate, ok := facts[factCanElevate].(bool)
 		if !ok {

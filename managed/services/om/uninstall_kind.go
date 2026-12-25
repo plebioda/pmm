@@ -46,6 +46,7 @@ const (
 	uninstallReasonMarkerMismatch  = "marker_mismatch"
 	uninstallReasonHostUnreachable = "host_unreachable"
 	uninstallReasonCannotElevate   = "cannot_elevate"
+	uninstallReasonUnrecorded      = "install_unrecorded"
 	uninstallReasonDrift           = "drift"
 )
 

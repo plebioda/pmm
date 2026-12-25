@@ -5566,7 +5566,7 @@ type UninstallReportMember struct {
 	// The packages the teardown purges.
 	Packages []string `protobuf:"bytes,8,rep,name=packages,proto3" json:"packages,omitempty"`
 	// This member's readiness: "ready", "checking" when no fresh scan has reported, or a reason code --
-	// "marker_absent", "marker_mismatch", "host_unreachable", "cannot_elevate" or "drift".
+	// "marker_absent", "marker_mismatch", "host_unreachable", "cannot_elevate", "install_unrecorded" or "drift".
 	Readiness     string `protobuf:"bytes,9,opt,name=readiness,proto3" json:"readiness,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
