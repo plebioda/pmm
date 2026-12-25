@@ -115,20 +115,29 @@ func TestResolveUnknownStep(t *testing.T) {
 	op := lockOperation(t, db.Querier, clusterID)
 
 	proven := dispatchingStep(t, db.Querier, op)
-	_, err := recordStepResult(db.Querier, proven, models.OmStepDispatching, StepResultUnknown, nil)
+	_, err := recordStepResult(db.Querier, proven, models.OmStepDispatching, StepResultUnknown, []byte(`{"submission_id":"1"}`))
 	require.NoError(t, err)
-	moved, err := resolveUnknownStep(db.Querier, proven, true)
+	moved, err := resolveUnknownStep(db.Querier, proven, true, []byte(`{"submission_id":"1","detail":"kept"}`))
 	require.NoError(t, err)
 	assert.True(t, moved)
 	assert.Equal(t, string(models.OmStepSucceeded), stepStatus(t, db, proven))
+	assert.JSONEq(t, `{"submission_id":"1","detail":"kept"}`, stepResultJSON(t, db, proven))
 
 	disproven := dispatchingStep(t, db.Querier, op)
-	_, err = recordStepResult(db.Querier, disproven, models.OmStepDispatching, StepResultTimedOut, nil)
+	_, err = recordStepResult(db.Querier, disproven, models.OmStepDispatching, StepResultTimedOut, []byte(`{"submission_id":"2"}`))
 	require.NoError(t, err)
-	moved, err = resolveUnknownStep(db.Querier, disproven, false)
+	moved, err = resolveUnknownStep(db.Querier, disproven, false, nil)
 	require.NoError(t, err)
 	assert.True(t, moved)
 	assert.Equal(t, string(models.OmStepFailed), stepStatus(t, db, disproven))
+	assert.JSONEq(t, `{"submission_id":"2"}`, stepResultJSON(t, db, disproven), "a nil result keeps the run reference")
+}
+
+func stepResultJSON(t *testing.T, db *reform.DB, stepID string) string {
+	t.Helper()
+	var result string
+	require.NoError(t, db.QueryRow("SELECT result FROM om_operation_steps WHERE id = $1", stepID).Scan(&result))
+	return result
 }
 
 func TestPromotePendingSecret(t *testing.T) {
