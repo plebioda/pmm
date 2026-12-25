@@ -24,15 +24,20 @@ VERSION_FLAGS = -X 'github.com/percona/pmm/version.ProjectName=pmm-agent' \
 				-X 'github.com/percona/pmm/version.FullCommit=$(PMM_RELEASE_FULLCOMMIT)' \
 				-X 'github.com/percona/pmm/version.Branch=$(PMM_RELEASE_BRANCH)'
 
-release:                        ## Build static pmm-agent release binary (Linux only)
+release: release-operations     ## Build static pmm-agent release binary (Linux only)
 	CGO_ENABLED=1 go build -v -ldflags "-extldflags '-static' $(VERSION_FLAGS)" -tags 'osusergo netgo static_build' -o $(PMM_RELEASE_PATH)/pmm-agent
 	go build -v -ldflags "-extldflags '-static' $(VERSION_FLAGS)" -tags 'osusergo netgo static_build' -o $(PMM_RELEASE_PATH)/pmm-agent-entrypoint ./cmd/pmm-agent-entrypoint
 	$(PMM_RELEASE_PATH)/pmm-agent --version
 	ldd $(PMM_RELEASE_PATH)/pmm-agent 2>&1 | grep -Fq 'not a dynamic executable'
 
-release-gssapi:                 ## Build dynamic pmm-agent release binary (for GSSAPI support)
+release-gssapi: release-operations ## Build dynamic pmm-agent release binary (for GSSAPI support)
 	CGO_ENABLED=1 go build -v -ldflags "$(VERSION_FLAGS)" -tags 'osusergo netgo gssapi' -o $(PMM_RELEASE_PATH)/pmm-agent
 	$(PMM_RELEASE_PATH)/pmm-agent --version
+
+# Static, since both binaries run as root and must not load libraries.
+release-operations:             ## Build the static Operations helper and its admin command (Linux only)
+	CGO_ENABLED=0 go build -v -ldflags "$(VERSION_FLAGS)" -tags 'osusergo netgo' -o $(PMM_RELEASE_PATH)/pmm-operations-helper ./cmd/pmm-operations-helper
+	CGO_ENABLED=0 go build -v -ldflags "$(VERSION_FLAGS)" -tags 'osusergo netgo' -o $(PMM_RELEASE_PATH)/pmm-operations ./cmd/pmm-operations
 
 release-dev:
 	CGO_ENABLED=1 go build -race -v -ldflags "$(VERSION_FLAGS)" -o $(PMM_RELEASE_PATH)/pmm-agent

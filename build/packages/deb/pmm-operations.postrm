@@ -1,0 +1,11 @@
+#!/bin/sh
+# postrm script for pmm-operations
+set -e
+
+if [ "$1" = "purge" ]; then
+    rm -rf /etc/pmm-operations /var/lib/pmm-operations /var/spool/pmm-operations /var/log/pmm-operations
+fi
+
+#DEBHELPER#
+
+exit 0

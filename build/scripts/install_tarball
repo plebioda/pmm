@@ -82,6 +82,9 @@ for FILE in "${PWD}"/bin/*; do
     FILE=$(basename "${FILE}")
     if [ "${FILE}" = "pmm-admin" ] || [ "${FILE}" = "pmm-agent" ] || [ "${FILE}" = "pmm-agent-entrypoint" ]; then
         ${INSTALL_COMMAND} -m 0755 "${PWD}/bin/${FILE}" "${PMM_DIR}"/bin
+    elif [[ "${FILE}" =~ ^pmm-operations ]]; then
+        # Root runs these, so only the packages install them, owned by root.
+        continue
     elif [[ "${FILE}" =~ pt-summary|pt-mysql-summary|pt-pg-summary|pt-mongodb-summary|nomad ]]; then
         ${INSTALL_COMMAND} -m 0755 "${PWD}/bin/${FILE}" "${PMM_DIR}"/tools
     else

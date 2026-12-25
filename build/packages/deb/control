@@ -18,3 +18,11 @@ Description: Percona Monitoring and Management Client
  PMM is a free and open-source solution that you can run in your own environment for maximum security and reliability.
  It provides thorough time-based analysis for MySQL, PostgreSQL and MongoDB servers to ensure that your data works as 
  efficiently as possible.
+
+Package: pmm-operations
+Architecture: any
+Depends: pmm-client, systemd
+Recommends: sudo
+Description: Root helper for PMM Operations
+ Lets PMM Operations manage MongoDB on this host while pmm-agent runs without root rights.
+ It allows nothing until the host's administrator runs 'pmm-operations setup' and grants permissions.

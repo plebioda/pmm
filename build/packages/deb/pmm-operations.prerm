@@ -1,0 +1,11 @@
+#!/bin/sh
+# prerm script for pmm-operations
+set -e
+
+if [ "$1" = "remove" ]; then
+    /usr/sbin/pmm-operations teardown || true
+fi
+
+#DEBHELPER#
+
+exit 0

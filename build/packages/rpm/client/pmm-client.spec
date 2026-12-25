@@ -33,6 +33,17 @@ It provides thorough time-based analysis for MySQL and MongoDB servers to ensure
 as possible.
 
 
+%package -n pmm-operations
+Summary:        Root helper for PMM Operations
+Requires:       pmm-client
+Requires:       systemd
+AutoReq:        no
+
+%description -n pmm-operations
+Lets PMM Operations manage MongoDB on this host while pmm-agent runs without root rights.
+It allows nothing until the host's administrator runs 'pmm-operations setup' and grants permissions.
+
+
 %prep
 %setup -q
 
@@ -97,6 +108,8 @@ install -m 0755 -d $RPM_BUILD_ROOT/usr/local/percona/pmm/collectors/custom-queri
 install -m 0755 bin/pmm-admin $RPM_BUILD_ROOT/usr/local/percona/pmm/bin
 install -m 0755 bin/pmm-agent $RPM_BUILD_ROOT/usr/local/percona/pmm/bin
 install -m 0755 bin/pmm-agent-entrypoint $RPM_BUILD_ROOT/usr/local/percona/pmm/bin
+install -m 0755 -D bin/pmm-operations-helper $RPM_BUILD_ROOT/usr/libexec/pmm-operations/helper
+install -m 0755 bin/pmm-operations $RPM_BUILD_ROOT/usr/sbin/pmm-operations
 install -m 0755 bin/node_exporter $RPM_BUILD_ROOT/usr/local/percona/pmm/exporters
 install -m 0755 bin/mysqld_exporter $RPM_BUILD_ROOT/usr/local/percona/pmm/exporters
 install -m 0755 bin/postgres_exporter $RPM_BUILD_ROOT/usr/local/percona/pmm/exporters
@@ -208,6 +221,16 @@ if [ $1 -eq 0 ]; then
     done
   fi
 fi
+
+%preun -n pmm-operations
+if [ $1 -eq 0 ]; then
+  /usr/sbin/pmm-operations teardown || :
+fi
+
+%files -n pmm-operations
+%dir %attr(0755,root,root) /usr/libexec/pmm-operations
+%attr(0755,root,root) /usr/libexec/pmm-operations/helper
+%attr(0755,root,root) /usr/sbin/pmm-operations
 
 %files
 %config %{_unitdir}/pmm-agent.service

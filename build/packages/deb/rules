@@ -49,6 +49,9 @@ override_dh_auto_install:
 	mkdir -p $(TMP)
 	cp distro/pmm-admin $(TMP)/pmm-admin
 	cp distro/pmm-agent $(TMP)/pmm-agent
+	mkdir -p $(TMP)/operations
+	cp distro/pmm-operations-helper $(TMP)/operations/helper
+	cp distro/pmm-operations $(TMP)/operations/pmm-operations
 	cp -f distro/node_exporter $(TMP)/node_exporter
 	cp -f distro/mysqld_exporter $(TMP)/mysqld_exporter
 	cp -f distro/postgres_exporter $(TMP)/postgres_exporter
