@@ -241,6 +241,15 @@ func (f *fakePermissionStepper) permissionStep(ctx context.Context, req extensio
 	return "1", nil
 }
 
+func TestInstallPlanStartsMongodOnce(t *testing.T) {
+	uses := map[string]int{}
+	for _, a := range installPlanActions(installParams{MongoDBVersion: "8.0", DataPath: "/var/lib/mongo", LogPath: "/var/log/mongodb/mongod.log"}) {
+		uses[a.Action] = a.Max
+	}
+	assert.Equal(t, planStepUses, uses["config.write"])
+	assert.Equal(t, planStepUses, uses["service.restart"])
+}
+
 func TestInstallDriverParksUntilTheHostApproves(t *testing.T) {
 	db := lockTestDB(t)
 	reg := installRegistry(t)

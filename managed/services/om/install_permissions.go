@@ -79,9 +79,9 @@ func installPlanActions(params installParams) []permissionPlanAction {
 		{Action: "keyfile.write", Max: planStepUses, Why: "write the replica set keyFile"},
 		{Action: "dirs.create", Args: map[string]string{"path": params.DataPath}, Max: planStepUses, Why: "create the data directory"},
 		{Action: "dirs.create", Args: map[string]string{"path": path.Dir(params.LogPath)}, Max: planStepUses, Why: "create the log directory"},
-		{Action: "config.write", Max: planTwiceUses, Why: "write mongod.conf, then again with authorization on"},
+		{Action: "config.write", Max: planStepUses, Why: "write mongod.conf"},
 		{Action: "service.enable", Max: planStepUses, Why: "start mongod at boot"},
-		{Action: "service.restart", Max: planTwiceUses, Why: "start mongod, then restart it with authorization on"},
+		{Action: "service.restart", Max: planStepUses, Why: "start mongod"},
 		{Action: "service.stop", Max: planRollbackUses, Why: "stop mongod if the install rolls back"},
 		{Action: "service.disable", Max: planRollbackUses, Why: "stop starting mongod at boot if the install rolls back"},
 	}

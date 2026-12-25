@@ -75,10 +75,9 @@ const reasonPermissionsUnrecorded = "the helper on a target node has no record o
 // permissionPlanLength is how long a host admin has to approve a plan before PMM asks again with a new code.
 const permissionPlanLength = 2 * time.Hour
 
-// Plan action limits: a step's retries, a step that runs twice per operation, and a rollback's retries.
+// Plan action limits: a step's retries and a rollback's retries.
 const (
 	planStepUses     = 3
-	planTwiceUses    = 2 * planStepUses
 	planRollbackUses = 2
 )
 
