@@ -415,6 +415,13 @@ export const addOm = (): NavItem => ({
       matches: [`${OM_PATH}/nodes`],
     },
     {
+      // What each host lets PMM do as root through the pmm-operations helper.
+      id: 'om-permissions',
+      text: 'Permissions',
+      url: `${OM_PATH}/permissions`,
+      matches: [`${OM_PATH}/permissions`],
+    },
+    {
       id: 'om-automations',
       text: 'Automations',
       url: `${OM_PATH}/automations`,

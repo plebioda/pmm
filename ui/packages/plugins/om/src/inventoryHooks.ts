@@ -443,6 +443,47 @@ export function useForgetHost() {
   });
 }
 
+/** What to drop on a host, one grant by its id or every grant, and whether the admin confirmed taking a permanent grant. */
+export type OmPermissionDrop = (
+  | { nodeId: string; grantId: string }
+  | { nodeId: string; all: true }
+) & { confirmPermanent: boolean };
+
+/** The DropHostPermissions body for a drop. */
+export function permissionDropBody(drop: OmPermissionDrop) {
+  return {
+    ...('grantId' in drop ? { grant_id: drop.grantId } : { all: true }),
+    ...(drop.confirmPermanent ? { confirm_permanent: true } : {}),
+  };
+}
+
+/** How far a drop got: done once the host's helper dropped, and the rescan that will show it. */
+export interface OmPermissionDropResult {
+  done?: boolean;
+  refresh_run_id?: string;
+}
+
+/**
+ * Drop one grant, or every grant, on a host through its helper, then re-read the hosts and the rescan PMM starts for a drop still running.
+ */
+export function useDropHostPermissions() {
+  const queryClient = useQueryClient();
+  return useMutation<OmPermissionDropResult, Error, OmPermissionDrop>({
+    mutationFn: (drop) =>
+      request<OmPermissionDropResult>(
+        `/inventory/hosts/${encodeURIComponent(drop.nodeId)}/permissions:drop`,
+        {
+          method: 'POST',
+          body: JSON.stringify(permissionDropBody(drop)),
+        }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: RUNS_KEY });
+      queryClient.invalidateQueries({ queryKey: HOSTS_KEY });
+    },
+  });
+}
+
 /**
  * Bootstrap one or three hosts: install MongoDB through the Nomad client and
  * initialize them as one replica set.

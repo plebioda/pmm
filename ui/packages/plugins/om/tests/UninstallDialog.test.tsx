@@ -38,6 +38,7 @@ const {
   useConfirmUninstallLivePlan: vi.fn(),
   useRefreshAfterOperation: vi.fn(),
 }));
+const resumeMutate = vi.fn();
 
 vi.mock('../src/operationHooks', async () => ({
   ...(await vi.importActual<typeof import('../src/operationHooks')>(
@@ -50,6 +51,14 @@ vi.mock('../src/operationHooks', async () => ({
   useConfirmUninstallLivePlan,
   useCancelOperation,
   useRefreshAfterOperation,
+  useResumeOperation: () => ({
+    mutate: resumeMutate,
+    isPending: false,
+    error: null,
+  }),
+}));
+vi.mock('@pmm-extensions/api', () => ({
+  useAuth: () => ({ canMutate: true }),
 }));
 
 const triggerMutate = vi.fn();
@@ -296,6 +305,44 @@ describe('UninstallDialog', () => {
 
   it('cancels an operation still awaiting confirmation when dismissed', () => {
     open();
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    expect(cancelMutate).toHaveBeenCalledWith(
+      { operationId: 'op-1', version: 4 },
+      expect.anything()
+    );
+  });
+
+  it('shows the host approval instead of the confirm while the uninstall waits for permissions', () => {
+    useOmOperation.mockReturnValue({
+      data: operation({
+        status: 'awaiting_permissions',
+        permission_requests: [
+          {
+            node_id: 'node-0',
+            host: 'node00',
+            code: '7Q4M-2KXD',
+            missing_groups: ['mongodb-service', 'mongodb-remove'],
+          },
+        ],
+      }),
+    });
+    open();
+
+    expect(
+      screen.getByText('sudo pmm-operations approve 7Q4M-2KXD')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Nothing has been removed/)).toBeInTheDocument();
+    expect(screen.queryByText('REMOVE rs-prod ab12cd')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Remove cluster/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Re-check' }));
+    expect(resumeMutate).toHaveBeenCalledWith({
+      operationId: 'op-1',
+      version: 4,
+    });
+
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
     expect(cancelMutate).toHaveBeenCalledWith(
       { operationId: 'op-1', version: 4 },
