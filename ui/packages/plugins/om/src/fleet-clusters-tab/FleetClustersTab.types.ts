@@ -28,4 +28,15 @@ export type ClusterGrouping =
 export type GroupingColumn = Exclude<ClusterGrouping, typeof NO_GROUPING>;
 
 /** The columns the toolbar filters drive. */
-export type FilterColumn = 'health' | 'type' | 'env_name' | 'versions';
+export type FilterColumn =
+  | 'health'
+  | 'backup'
+  | 'type'
+  | 'env_name'
+  | 'versions';
+
+/** Table-wide context the Backup column reads, beyond each row. */
+export interface ClustersTableMeta {
+  /** Whether the backup-summary read failed, so an empty summary reads as unavailable, not pending. */
+  pbmFailed: boolean;
+}

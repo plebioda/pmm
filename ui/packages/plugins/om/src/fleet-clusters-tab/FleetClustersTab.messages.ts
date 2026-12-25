@@ -20,6 +20,7 @@ import { pluralize } from '../format';
 export const Messages = {
   unnamedEnvironment: 'Unassigned environment',
   unnamedCluster: 'Unnamed cluster',
+  managedBadge: 'Managed',
   actions: {
     menu: (cluster: string) => `Operations for ${cluster}`,
   },
@@ -104,6 +105,7 @@ export const Messages = {
     cluster: 'Cluster name',
     type: 'Type',
     health: 'Health',
+    backup: 'Backup',
     members: 'Members',
     services: 'Services',
     process: 'Process',
@@ -160,6 +162,7 @@ export const Messages = {
   noMatch: 'No cluster matches the search and filters.',
   filters: {
     health: 'Health',
+    backup: 'Backup',
     type: 'Type',
     environment: 'Environment',
     version: 'Version',

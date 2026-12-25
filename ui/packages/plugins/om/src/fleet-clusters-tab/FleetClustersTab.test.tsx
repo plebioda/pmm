@@ -1236,6 +1236,7 @@ describe('FleetClustersTab', () => {
         'Members',
         'Environment',
         'Health',
+        'Backup',
         'Version',
         'Last seen',
         'Actions',

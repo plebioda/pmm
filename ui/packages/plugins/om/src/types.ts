@@ -268,6 +268,8 @@ export interface OmClusterRow {
   om_cluster_id?: string;
   /** The id of the project the managed cluster belongs to; unset for a monitored cluster. */
   project_id?: string;
+  /** The managed cluster's PBM backup summary, joined in for the Backup column; undefined for a monitored cluster or before the summary read lands. */
+  pbm_summary?: OmPbmSummary;
   /** Distinct running versions, oldest first. */
   versions: string[];
   /** Each replica set's distinct versions among its data-bearing members. */

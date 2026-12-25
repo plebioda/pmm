@@ -18,12 +18,16 @@
 import type { ReactNode } from 'react';
 import Stack from '@mui/material/Stack';
 import type { MRT_ColumnDef, MRT_SortingFn } from 'material-react-table';
+import { pbmStateRank } from '../../../constants';
 import { withTooltip } from '../../../components/HeaderTooltip';
 import { Percent } from '../../../components/Metric';
 import { Unavailable } from '../../../components/Unavailable';
-import type { OmClusterRow } from '../../../types';
+import type { OmClusterRow, OmPbmState } from '../../../types';
 import { Messages } from '../../FleetClustersTab.messages';
-import type { GroupingColumn } from '../../FleetClustersTab.types';
+import type {
+  ClustersTableMeta,
+  GroupingColumn,
+} from '../../FleetClustersTab.types';
 import {
   GROUP_ORDER,
   GROUP_VALUE,
@@ -32,6 +36,7 @@ import {
   environmentLabel,
   filterBy,
 } from '../../FleetClustersTab.utils';
+import { ClusterBackupCell } from '../cluster-backup-cell';
 import { ClusterHealthCell } from '../cluster-health-cell';
 import { ClusterMembersCell } from '../cluster-members-cell';
 import { ClusterNameLink } from '../cluster-name-link';
@@ -115,6 +120,27 @@ export const CLUSTER_COLUMNS: MRT_ColumnDef<OmClusterRow>[] = [
     // Worst first ascending
     sortingFn: inGroupOrder('health'),
     Cell: ({ row: { original } }) => <ClusterHealthCell cluster={original} />,
+  },
+  {
+    accessorFn: (row) => row.pbm_summary?.state,
+    id: 'backup',
+    header: columns.backup,
+    size: 150,
+    sortUndefined: 'last',
+    filterFn: filterBy('backup'),
+    // Worst posture first ascending, by rank rather than the state's spelling.
+    sortingFn: (rowA, rowB, columnId) =>
+      pbmStateRank(rowA.getValue<OmPbmState>(columnId)) -
+      pbmStateRank(rowB.getValue<OmPbmState>(columnId)),
+    Cell: ({ row: { original }, table }) => (
+      <ClusterBackupCell
+        cluster={original}
+        pbmFailed={
+          (table.options.meta as ClustersTableMeta | undefined)?.pbmFailed ??
+          false
+        }
+      />
+    ),
   },
   {
     accessorFn: GROUP_VALUE.versions,

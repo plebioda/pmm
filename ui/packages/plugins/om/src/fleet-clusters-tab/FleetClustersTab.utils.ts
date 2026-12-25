@@ -153,6 +153,7 @@ const FILTER_VALUE: Record<
   (row: OmClusterRow) => string | string[] | undefined
 > = {
   health: (row) => row.health,
+  backup: (row) => row.pbm_summary?.state,
   type: (row) => TYPE_FILTER_VALUE[row.type],
   env_name: getEnvironmentValue,
   versions: (row) => row.versions,

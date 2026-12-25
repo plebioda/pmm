@@ -52,12 +52,15 @@ export const ClustersTable = ({
   rows,
   updatedAt,
   rowActions,
+  pbmFailed = false,
 }: {
   rows: OmClusterRow[];
   /** When the rows were fetched, as a timestamp. */
   updatedAt: number;
   /** A row's operations menu, or null when the cluster offers none. */
   rowActions?: (row: OmClusterRow) => ReactNode;
+  /** Whether the backup-summary read failed, so the Backup column reads an empty summary as unavailable. */
+  pbmFailed?: boolean;
 }) => {
   const [grouping, setGrouping] = useSessionGrouping<ClusterGrouping>(
     GROUPING_STORAGE_KEY,
@@ -78,6 +81,7 @@ export const ClustersTable = ({
       tableName={CLUSTERS_TABLE_NAME}
       columns={CLUSTER_COLUMNS}
       data={data}
+      meta={{ pbmFailed }}
       enablePagination={false}
       // Only groups fold: a cluster's members are on its own page.
       enableExpanding={!!groupedBy}

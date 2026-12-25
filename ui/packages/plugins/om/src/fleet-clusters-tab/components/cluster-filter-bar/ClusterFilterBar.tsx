@@ -29,6 +29,7 @@ import {
   MultiSelectFilter,
   type FilterOption,
 } from '../../../components/MultiSelectFilter';
+import { PBM_STATE_OPTIONS } from '../../../constants';
 import type { OmClusterRow } from '../../../types';
 import {
   HEALTH_OPTIONS,
@@ -129,6 +130,7 @@ export const ClusterFilterBar = ({
           }}
         />
         {filter('health', Messages.filters.health, HEALTH_OPTIONS)}
+        {filter('backup', Messages.filters.backup, PBM_STATE_OPTIONS)}
         {filter('type', Messages.filters.type, TYPE_OPTIONS)}
         {filter('env_name', Messages.filters.environment, environments)}
         {filter('versions', Messages.filters.version, versions)}

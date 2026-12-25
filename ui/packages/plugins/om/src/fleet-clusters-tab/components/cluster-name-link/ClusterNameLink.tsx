@@ -17,23 +17,44 @@
 
 import { Link as RouterLink } from 'react-router-dom';
 import Link from '@mui/material/Link';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { clusterPath } from '../../../constants';
 import type { OmClusterRow } from '../../../types';
 import { useOmBase } from '../../../useOmBase';
+import { Messages } from '../../FleetClustersTab.messages';
 import { clusterDisplayName } from '../../FleetClustersTab.utils';
 
-/** A cluster's name leading to its page; an unlabelled cluster still has one. */
+/** A cluster's name leading to its page, with a Managed badge for a cluster Operations manages. */
 export const ClusterNameLink = ({ cluster }: { cluster: OmClusterRow }) => {
   const base = useOmBase();
   return (
-    <Link
-      component={RouterLink}
-      to={clusterPath(base, cluster.id)}
-      underline="hover"
-      fontWeight={500}
-      color={cluster.cluster_name ? undefined : 'text.secondary'}
-    >
-      {clusterDisplayName(cluster)}
-    </Link>
+    <Stack direction="row" alignItems="center" gap={1}>
+      <Link
+        component={RouterLink}
+        to={clusterPath(base, cluster.id)}
+        underline="hover"
+        fontWeight={500}
+        color={cluster.cluster_name ? undefined : 'text.secondary'}
+      >
+        {clusterDisplayName(cluster)}
+      </Link>
+      {cluster.managed && (
+        <Typography
+          variant="caption"
+          data-testid="om-cluster-managed"
+          sx={{
+            color: 'primary.main',
+            border: 1,
+            borderColor: 'primary.main',
+            borderRadius: 1,
+            px: 0.5,
+            lineHeight: 1.5,
+          }}
+        >
+          {Messages.managedBadge}
+        </Typography>
+      )}
+    </Stack>
   );
 };

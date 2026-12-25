@@ -26,6 +26,11 @@ import { RowOverflowMenu } from '../components/RowOverflowMenu';
 import { SnapshotBar } from '../components/SnapshotBar';
 import { FLEET_NOT_COLLECTED, OPERATIONS_DOC_URL } from '../constants';
 import { useOmInventoryServices } from '../inventoryHooks';
+import {
+  pbmByClusterId,
+  pbmSummaryOf,
+  useClusterPbmSummaries,
+} from '../pbmHooks';
 import { toClusterRows } from '../topology';
 import { useOmTopology } from '../topologyHooks';
 import type { OmClusterRow } from '../types';
@@ -48,16 +53,22 @@ export const FleetClustersTab = ({
     isError: inventoryFailed,
     error: inventoryError,
   } = useOmInventoryServices();
-  const rows = useMemo(() => toClusterRows(data), [data]);
-  const visibleRows = useMemo(
-    () =>
-      filterProjectId
-        ? rows.filter(
-            (row) => row.managed && row.project_id === filterProjectId
-          )
-        : rows,
-    [rows, filterProjectId]
+  const { data: pbmSummaries, isError: pbmFailed } = useClusterPbmSummaries();
+  const pbmByCluster = useMemo(
+    () => pbmByClusterId(pbmSummaries),
+    [pbmSummaries]
   );
+  const rows = useMemo(() => toClusterRows(data), [data]);
+  const visibleRows = useMemo(() => {
+    const scoped = filterProjectId
+      ? rows.filter((row) => row.managed && row.project_id === filterProjectId)
+      : rows;
+    // Join each managed cluster's backup summary in, so the Backup column sorts and filters on it.
+    return scoped.map((row) => ({
+      ...row,
+      pbm_summary: pbmSummaryOf(row.om_cluster_id, pbmByCluster),
+    }));
+  }, [rows, filterProjectId, pbmByCluster]);
   const operations = useClusterOperations({
     services: inventoryServices ?? [],
     activeProjectId,
@@ -119,6 +130,7 @@ export const FleetClustersTab = ({
           rows={visibleRows}
           updatedAt={dataUpdatedAt}
           rowActions={rowActions}
+          pbmFailed={pbmFailed}
         />
       )}
       {operations.dialogs}
