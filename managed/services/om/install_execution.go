@@ -172,6 +172,8 @@ func (e *installStepExecutor) plannedRun(idempotencyKey string) extensionsTrigge
 		MemberConfigs:   memberConfigs,
 		CreateAdminUser: params.AdminUsername != "",
 		IdempotencyKey:  idempotencyKey,
+		Elevation:       params.elevation(),
+		OperationID:     e.op.ID,
 	}
 }
 

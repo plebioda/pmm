@@ -608,9 +608,8 @@ type GetOperationOKBodyOperation struct {
 	// The parent operation, when this is a child.
 	ParentOperationID *string `json:"parent_operation_id,omitempty"`
 
-	// One of: checking, awaiting_confirmation, queued, running, cancelling, succeeded,
-	// failed, cancelled, rolled_back, abandoned, external. A string, not an enum, because
-	// the set is this service's own and a caller renders it rather than branching on it.
+	// One of: checking, verify_pending, awaiting_permissions, awaiting_confirmation, queued, running, cancelling,
+	// succeeded, failed, cancelled, rolled_back, abandoned or external; a string, as callers render it rather than branch on it.
 	Status string `json:"status,omitempty"`
 
 	// The monotonic version the optimistic-concurrency fence reads; pass it back to a
@@ -662,6 +661,10 @@ type GetOperationOKBodyOperation struct {
 	// The om_bootstrap run an install operation created to carry out the install, once it
 	// has one; unset while an install is still checking, and for kinds that run no bootstrap.
 	BootstrapRunID *string `json:"bootstrap_run_id,omitempty"`
+
+	// The approvals the operation waits on while awaiting_permissions, one per host whose
+	// helper allows less than the operation needs; resume re-checks the hosts.
+	PermissionRequests []*GetOperationOKBodyOperationPermissionRequestsItems0 `json:"permission_requests"`
 }
 
 // Validate validates this get operation OK body operation
@@ -689,6 +692,10 @@ func (o *GetOperationOKBodyOperation) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := o.validateResidualHosts(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validatePermissionRequests(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -788,11 +795,45 @@ func (o *GetOperationOKBodyOperation) validateResidualHosts(formats strfmt.Regis
 	return nil
 }
 
+func (o *GetOperationOKBodyOperation) validatePermissionRequests(formats strfmt.Registry) error {
+	if swag.IsZero(o.PermissionRequests) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(o.PermissionRequests); i++ {
+		if swag.IsZero(o.PermissionRequests[i]) { // not required
+			continue
+		}
+
+		if o.PermissionRequests[i] != nil {
+			if err := o.PermissionRequests[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("getOperationOk" + "." + "operation" + "." + "permission_requests" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("getOperationOk" + "." + "operation" + "." + "permission_requests" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this get operation OK body operation based on the context it is used
 func (o *GetOperationOKBodyOperation) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := o.contextValidateResidualHosts(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.contextValidatePermissionRequests(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -828,6 +869,32 @@ func (o *GetOperationOKBodyOperation) contextValidateResidualHosts(ctx context.C
 	return nil
 }
 
+func (o *GetOperationOKBodyOperation) contextValidatePermissionRequests(ctx context.Context, formats strfmt.Registry) error {
+	for i := 0; i < len(o.PermissionRequests); i++ {
+		if o.PermissionRequests[i] != nil {
+
+			if swag.IsZero(o.PermissionRequests[i]) { // not required
+				return nil
+			}
+
+			if err := o.PermissionRequests[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("getOperationOk" + "." + "operation" + "." + "permission_requests" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("getOperationOk" + "." + "operation" + "." + "permission_requests" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
 // MarshalBinary interface implementation
 func (o *GetOperationOKBodyOperation) MarshalBinary() ([]byte, error) {
 	if o == nil {
@@ -839,6 +906,77 @@ func (o *GetOperationOKBodyOperation) MarshalBinary() ([]byte, error) {
 // UnmarshalBinary interface implementation
 func (o *GetOperationOKBodyOperation) UnmarshalBinary(b []byte) error {
 	var res GetOperationOKBodyOperation
+	if err := swag.ReadJSON(b, &res); err != nil {
+		return err
+	}
+	*o = res
+	return nil
+}
+
+/*
+GetOperationOKBodyOperationPermissionRequestsItems0 PermissionRequest is one host's pending approval of an operation's permission plan.
+swagger:model GetOperationOKBodyOperationPermissionRequestsItems0
+*/
+type GetOperationOKBodyOperationPermissionRequestsItems0 struct {
+	// The node the plan was left on.
+	NodeID string `json:"node_id,omitempty"`
+
+	// The node's host name.
+	Host string `json:"host,omitempty"`
+
+	// The code a host admin approves the plan with: sudo pmm-operations approve <code>.
+	Code string `json:"code,omitempty"`
+
+	// The helper groups no grant on the host covers.
+	MissingGroups []string `json:"missing_groups"`
+
+	// When the plan expires; PMM then leaves a new plan under a new code.
+	// Format: date-time
+	ExpiresAt strfmt.DateTime `json:"expires_at,omitempty"`
+}
+
+// Validate validates this get operation OK body operation permission requests items0
+func (o *GetOperationOKBodyOperationPermissionRequestsItems0) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := o.validateExpiresAt(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (o *GetOperationOKBodyOperationPermissionRequestsItems0) validateExpiresAt(formats strfmt.Registry) error {
+	if swag.IsZero(o.ExpiresAt) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("expires_at", "body", "date-time", o.ExpiresAt.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// ContextValidate validates this get operation OK body operation permission requests items0 based on context it is used
+func (o *GetOperationOKBodyOperationPermissionRequestsItems0) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	return nil
+}
+
+// MarshalBinary interface implementation
+func (o *GetOperationOKBodyOperationPermissionRequestsItems0) MarshalBinary() ([]byte, error) {
+	if o == nil {
+		return nil, nil
+	}
+	return swag.WriteJSON(o)
+}
+
+// UnmarshalBinary interface implementation
+func (o *GetOperationOKBodyOperationPermissionRequestsItems0) UnmarshalBinary(b []byte) error {
+	var res GetOperationOKBodyOperationPermissionRequestsItems0
 	if err := swag.ReadJSON(b, &res); err != nil {
 		return err
 	}

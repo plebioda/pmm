@@ -100,6 +100,9 @@ type extensionsHostStepRequest struct {
 	Target           string                   `json:"target"`
 	Params           extensionsHostStepParams `json:"params"`
 	Measured         string                   `json:"measured"`
+	// Elevation routes the step's root work through sudo or the host helper; OperationID binds helper calls to the operation.
+	Elevation   string `json:"elevation,omitempty"`
+	OperationID string `json:"operation_id,omitempty"`
 }
 
 // extensionsHostStepResponse is om_bootstrap's 202 reply, with exactly one field set: a submission to
@@ -258,7 +261,9 @@ func (e *uninstallStepExecutor) Run(ctx context.Context, plan StepPlan, idempote
 			DataPath:   member.DataPath,
 			LogPath:    member.LogPath,
 		},
-		Measured: measured,
+		Measured:    measured,
+		Elevation:   params.elevation(),
+		OperationID: e.op.ID,
 	})
 	if err != nil {
 		return "", nil, err

@@ -78,6 +78,7 @@ type OperationKind struct {
 	Attention               AttentionPolicy
 	AuthMethods             []string
 	OnVerifyPending         OperationHook
+	Permissions             PermissionGateHook
 	OnEnterRunning          OperationHook
 	OnSucceeded             OperationHook
 	OnTerminal              OperationHook

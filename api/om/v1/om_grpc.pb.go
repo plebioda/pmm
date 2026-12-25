@@ -27,6 +27,7 @@ const (
 	OmService_ListInventoryHosts_FullMethodName            = "/om.v1.OmService/ListInventoryHosts"
 	OmService_GetInventoryHost_FullMethodName              = "/om.v1.OmService/GetInventoryHost"
 	OmService_DeleteInventoryHost_FullMethodName           = "/om.v1.OmService/DeleteInventoryHost"
+	OmService_DropHostPermissions_FullMethodName           = "/om.v1.OmService/DropHostPermissions"
 	OmService_ListInventoryServices_FullMethodName         = "/om.v1.OmService/ListInventoryServices"
 	OmService_GetInventoryService_FullMethodName           = "/om.v1.OmService/GetInventoryService"
 	OmService_DeleteInventoryService_FullMethodName        = "/om.v1.OmService/DeleteInventoryService"
@@ -85,6 +86,8 @@ type OmServiceClient interface {
 	GetInventoryHost(ctx context.Context, in *GetInventoryHostRequest, opts ...grpc.CallOption) (*GetInventoryHostResponse, error)
 	// DeleteInventoryHost forgets a host and its services.
 	DeleteInventoryHost(ctx context.Context, in *DeleteInventoryHostRequest, opts ...grpc.CallOption) (*DeleteInventoryHostResponse, error)
+	// DropHostPermissions drops one grant, or every grant, on a host through its helper.
+	DropHostPermissions(ctx context.Context, in *DropHostPermissionsRequest, opts ...grpc.CallOption) (*DropHostPermissionsResponse, error)
 	// ListInventoryServices returns every service OM knows about, flat.
 	ListInventoryServices(ctx context.Context, in *ListInventoryServicesRequest, opts ...grpc.CallOption) (*ListInventoryServicesResponse, error)
 	// GetInventoryService returns one service.
@@ -172,7 +175,8 @@ type OmServiceClient interface {
 	ConfirmOperation(ctx context.Context, in *ConfirmOperationRequest, opts ...grpc.CallOption) (*ConfirmOperationResponse, error)
 	// CancelOperation cancels an operation, or asks a running one to compensate.
 	CancelOperation(ctx context.Context, in *CancelOperationRequest, opts ...grpc.CallOption) (*CancelOperationResponse, error)
-	// ResumeOperation returns a failed, resumable operation to running.
+	// ResumeOperation returns a failed, resumable operation to running, or re-checks an operation
+	// awaiting permissions.
 	ResumeOperation(ctx context.Context, in *ResumeOperationRequest, opts ...grpc.CallOption) (*ResumeOperationResponse, error)
 	// AbandonOperation resolves a failed operation, releasing its locks.
 	AbandonOperation(ctx context.Context, in *AbandonOperationRequest, opts ...grpc.CallOption) (*AbandonOperationResponse, error)
@@ -269,6 +273,16 @@ func (c *omServiceClient) DeleteInventoryHost(ctx context.Context, in *DeleteInv
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteInventoryHostResponse)
 	err := c.cc.Invoke(ctx, OmService_DeleteInventoryHost_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *omServiceClient) DropHostPermissions(ctx context.Context, in *DropHostPermissionsRequest, opts ...grpc.CallOption) (*DropHostPermissionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DropHostPermissionsResponse)
+	err := c.cc.Invoke(ctx, OmService_DropHostPermissions_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -655,6 +669,8 @@ type OmServiceServer interface {
 	GetInventoryHost(context.Context, *GetInventoryHostRequest) (*GetInventoryHostResponse, error)
 	// DeleteInventoryHost forgets a host and its services.
 	DeleteInventoryHost(context.Context, *DeleteInventoryHostRequest) (*DeleteInventoryHostResponse, error)
+	// DropHostPermissions drops one grant, or every grant, on a host through its helper.
+	DropHostPermissions(context.Context, *DropHostPermissionsRequest) (*DropHostPermissionsResponse, error)
 	// ListInventoryServices returns every service OM knows about, flat.
 	ListInventoryServices(context.Context, *ListInventoryServicesRequest) (*ListInventoryServicesResponse, error)
 	// GetInventoryService returns one service.
@@ -742,7 +758,8 @@ type OmServiceServer interface {
 	ConfirmOperation(context.Context, *ConfirmOperationRequest) (*ConfirmOperationResponse, error)
 	// CancelOperation cancels an operation, or asks a running one to compensate.
 	CancelOperation(context.Context, *CancelOperationRequest) (*CancelOperationResponse, error)
-	// ResumeOperation returns a failed, resumable operation to running.
+	// ResumeOperation returns a failed, resumable operation to running, or re-checks an operation
+	// awaiting permissions.
 	ResumeOperation(context.Context, *ResumeOperationRequest) (*ResumeOperationResponse, error)
 	// AbandonOperation resolves a failed operation, releasing its locks.
 	AbandonOperation(context.Context, *AbandonOperationRequest) (*AbandonOperationResponse, error)
@@ -801,6 +818,10 @@ func (UnimplementedOmServiceServer) GetInventoryHost(context.Context, *GetInvent
 
 func (UnimplementedOmServiceServer) DeleteInventoryHost(context.Context, *DeleteInventoryHostRequest) (*DeleteInventoryHostResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteInventoryHost not implemented")
+}
+
+func (UnimplementedOmServiceServer) DropHostPermissions(context.Context, *DropHostPermissionsRequest) (*DropHostPermissionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DropHostPermissions not implemented")
 }
 
 func (UnimplementedOmServiceServer) ListInventoryServices(context.Context, *ListInventoryServicesRequest) (*ListInventoryServicesResponse, error) {
@@ -1089,6 +1110,24 @@ func _OmService_DeleteInventoryHost_Handler(srv interface{}, ctx context.Context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OmServiceServer).DeleteInventoryHost(ctx, req.(*DeleteInventoryHostRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OmService_DropHostPermissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DropHostPermissionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OmServiceServer).DropHostPermissions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OmService_DropHostPermissions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OmServiceServer).DropHostPermissions(ctx, req.(*DropHostPermissionsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1775,6 +1814,10 @@ var OmService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteInventoryHost",
 			Handler:    _OmService_DeleteInventoryHost_Handler,
+		},
+		{
+			MethodName: "DropHostPermissions",
+			Handler:    _OmService_DropHostPermissions_Handler,
 		},
 		{
 			MethodName: "ListInventoryServices",

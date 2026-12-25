@@ -49,6 +49,7 @@ type Runner struct {
 	scans     ScanRequester
 	effects   OperationEffects
 	verifier  VerifyProvider
+	perms     permissionStepper
 	ha        haChecker
 	who       string
 	interval  time.Duration
@@ -92,6 +93,12 @@ func (r *Runner) WithVerifier(verifier VerifyProvider) *Runner {
 	return r
 }
 
+// WithPermissions attaches the client that leaves permission plans on hosts and drops what operations were granted.
+func (r *Runner) WithPermissions(perms permissionStepper) *Runner {
+	r.perms = perms
+	return r
+}
+
 // WithTiming sets the poll interval and the leader-lease TTL; the TTL must comfortably exceed the
 // interval so a sole leader renewing each tick keeps its epoch.
 func (r *Runner) WithTiming(interval, leaseTTL time.Duration) *Runner {
@@ -129,6 +136,9 @@ func (r *Runner) Tick(ctx context.Context) {
 	r.driveChecking(ctx)
 	r.driveRunning(ctx, epoch)
 	r.driveCancelling(ctx, epoch)
+	if r.perms != nil {
+		sweepPermissions(ctx, r.db, r.perms, r.l)
+	}
 }
 
 // failExpired fails every checking or running operation past its deadline, so a kind's deadline is
@@ -186,9 +196,13 @@ func (r *Runner) renewLease(ctx context.Context) (int64, error) {
 	return epoch, nil
 }
 
-// driveChecking advances every checking or verify_pending operation one phase, logging and skipping anything it cannot.
+// driveChecking advances every checking, verify_pending or awaiting_permissions operation one phase, logging
+// and skipping anything it cannot.
 func (r *Runner) driveChecking(ctx context.Context) {
-	for _, status := range []models.OmOperationStatus{models.OmOperationChecking, models.OmOperationVerifyPending} {
+	statuses := []models.OmOperationStatus{
+		models.OmOperationChecking, models.OmOperationVerifyPending, models.OmOperationAwaitingPermissions,
+	}
+	for _, status := range statuses {
 		ops, err := r.operationsIn(ctx, status)
 		if err != nil {
 			r.l.WithError(err).Warn("failed to list checking operations")

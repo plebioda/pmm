@@ -181,14 +181,16 @@ func importCheckSet(op *models.OmOperation) CheckSet {
 	}
 }
 
-// importElevationRule refuses an import whose data member reports a pmm-agent that cannot become root to
-// manage its mongod; an arbiter is skipped, and a member with a missing or unreadable fact fails closed.
+// importElevationRule refuses an import whose data member's pmm-agent cannot become root, skipping arbiters
+// and hosts whose helper does the root work; a missing or unreadable fact fails closed.
 func importElevationRule(params importParams) BlockingRule {
 	sharedHosts := membersSharingHost(params.Members)
 	return func(ctx CheckContext) RuleResult {
 		subjects := make([]elevationSubject, 0, len(params.Members))
 		for _, member := range params.Members {
-			skip := member.IsArbiter || (!sharedHosts[member.Host] && subjectReportsArbiter(ctx.SubjectFacts[member.Host]))
+			facts := ctx.SubjectFacts[member.Host]
+			skip := member.IsArbiter || (!sharedHosts[member.Host] && subjectReportsArbiter(facts)) ||
+				parseAgentPermissions(facts[factAgentPermissions]).helperRoute() != ""
 			subjects = append(subjects, elevationSubject{Key: member.Host, Skip: skip})
 		}
 		return blockOnElevation(ctx, subjects)

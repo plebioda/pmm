@@ -1423,7 +1423,9 @@ func automationEligibility(
 		byDesign = byDesign || releaseByDesign
 		reasons = append(reasons, reason)
 	}
-	if elevation := observedString(host.Observed, factAgentElevation); elevation != nil {
+	// A ready helper is the route root work takes, so the agent's own sudo reach does not matter.
+	helperReady := parseAgentPermissions(host.Observed[factAgentPermissions]).helperRoute() != ""
+	if elevation := observedString(host.Observed, factAgentElevation); elevation != nil && !helperReady {
 		if elevationReason := agentElevationReason(*elevation); elevationReason != "" {
 			reasons = append(reasons, elevationReason)
 		}

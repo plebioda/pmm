@@ -73,6 +73,8 @@ type ClientService interface {
 
 	DeleteSettingOverride(params *DeleteSettingOverrideParams, opts ...ClientOption) (*DeleteSettingOverrideOK, error)
 
+	DropHostPermissions(params *DropHostPermissionsParams, opts ...ClientOption) (*DropHostPermissionsOK, error)
+
 	GetBootstrapRun(params *GetBootstrapRunParams, opts ...ClientOption) (*GetBootstrapRunOK, error)
 
 	GetImportReport(params *GetImportReportParams, opts ...ClientOption) (*GetImportReportOK, error)
@@ -620,6 +622,50 @@ func (a *Client) DeleteSettingOverride(params *DeleteSettingOverrideParams, opts
 	//
 	// a default response is provided: fill this and return an error
 	unexpectedSuccess := result.(*DeleteSettingOverrideDefault)
+
+	return nil, runtime.NewAPIError("unexpected success response: content available as default response in error", unexpectedSuccess, unexpectedSuccess.Code())
+}
+
+/*
+DropHostPermissions drops permissions on a host
+
+Drops one grant, or every grant, on a host through its pmm-operations helper.
+*/
+func (a *Client) DropHostPermissions(params *DropHostPermissionsParams, opts ...ClientOption) (*DropHostPermissionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDropHostPermissionsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "DropHostPermissions",
+		Method:             "POST",
+		PathPattern:        "/v1/om/inventory/hosts/{node_id}/permissions:drop",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http", "https"},
+		Params:             params,
+		Reader:             &DropHostPermissionsReader{formats: a.formats},
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DropHostPermissionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+	//
+	// a default response is provided: fill this and return an error
+	unexpectedSuccess := result.(*DropHostPermissionsDefault)
 
 	return nil, runtime.NewAPIError("unexpected success response: content available as default response in error", unexpectedSuccess, unexpectedSuccess.Code())
 }
@@ -1507,7 +1553,7 @@ func (a *Client) ListTopologyRuns(params *ListTopologyRunsParams, opts ...Client
 /*
 ResumeOperation resumes an operation
 
-Returns a failed, resumable operation to running, keeping the locks it held and clearing the attention it raised. Refused when the kind's contract version has moved. Fenced by version.
+Returns a failed, resumable operation to running with its locks, or re-scans the hosts of one awaiting permissions; refused when its kind's contract moved.
 */
 func (a *Client) ResumeOperation(params *ResumeOperationParams, opts ...ClientOption) (*ResumeOperationOK, error) {
 	// NOTE: parameters are not validated before sending

@@ -89,6 +89,8 @@ type uninstallMember struct {
 // uninstallParams is an uninstall operation's sealed removal plan, stored in om_operations.params and
 // read back by the lock set, the check subjects and the teardown steps.
 type uninstallParams struct {
+	operationPermissions
+
 	ClusterID    string            `json:"cluster_id"`
 	ClusterName  string            `json:"cluster_name"`
 	InstallRunID string            `json:"install_run_id"`
@@ -152,6 +154,7 @@ func UninstallKind() OperationKind {
 			}
 			return plans
 		},
+		Permissions:    uninstallPermissionGate,
 		OnEnterRunning: uninstallOnEnterRunning,
 		OnSucceeded:    uninstallOnSucceeded,
 		OnTerminal:     uninstallOnTerminal,
@@ -182,7 +185,8 @@ func uninstallReadinessCheckSet(op *models.OmOperation) CheckSet {
 			boolFactRule(factMarkerPresent, uninstallReasonMarkerAbsent),
 			uninstallMarkerMatchRule(params),
 			boolFactRule(factHostReachable, uninstallReasonHostUnreachable),
-			boolFactRule(factCanElevate, uninstallReasonCannotElevate),
+			uninstallElevationRule(params),
+			mixedRoutesRule(uninstallTargets(params)),
 			uninstallPackageDriftRule(params),
 		},
 	}

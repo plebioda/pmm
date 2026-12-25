@@ -50,7 +50,11 @@ func driveChecking(
 		}
 	}
 	if op.RescanRequestedAt != nil {
-		if awaitingFreshReport(checkSet, facts, ages, time.Since(*op.RescanRequestedAt)) {
+		sinceAsked := time.Since(*op.RescanRequestedAt)
+		if awaitingFreshReport(checkSet, facts, ages, sinceAsked) {
+			if op.Status == models.OmOperationAwaitingPermissions && sinceAsked > permissionsScanRetry {
+				return CheckRescanRequested, askFreshReport(ctx, db, op)
+			}
 			return requestRescan(op, scanRequester)
 		}
 		err := clearRescanRequestedAt(ctx, db, op.ID)
@@ -77,6 +81,12 @@ func driveChecking(
 	block := runBlockingRules(checkSet, CheckContext{ClusterID: clusterScope(op), Facts: facts, SubjectFacts: subjectFacts})
 	if block.Blocked {
 		return failChecking(ctx, db, op, block.Reason)
+	}
+	if kind.Permissions != nil {
+		outcome, err := gatePermissions(ctx, db, op, kind, ages, subjectFacts)
+		if err != nil || outcome != "" {
+			return outcome, err
+		}
 	}
 	if kind.RequiresVerify != nil && kind.RequiresVerify(op) {
 		if op.Status == models.OmOperationChecking {
@@ -176,6 +186,9 @@ func clearRescanRequestedAt(ctx context.Context, db *reform.DB, operationID stri
 // checking; the fake records it in tests and E0-T4 fulfils it.
 func requestRescan(op *models.OmOperation, scanRequester ScanRequester) (StartOutcome, error) {
 	key := op.ID + ":" + strconv.Itoa(int(op.Version))
+	if op.RescanRequestedAt != nil {
+		key += ":" + strconv.FormatInt(op.RescanRequestedAt.UnixMicro(), 10)
+	}
 	err := scanRequester.RequestScan(op.ID, op.Kind+"_check", key)
 	if err != nil {
 		return "", fmt.Errorf("failed to request rescan: %w", err)
@@ -278,4 +291,93 @@ func lockSubjects(resources []LockResource) []string {
 		}
 	}
 	return subjects
+}
+
+// A parked operation re-scans its hosts one scan at a time, letting each stand for a share of its wait so far
+// held between the first and last gap; a scan that has not landed by the retry is asked for again.
+const (
+	permissionsRecheckFirst = 30 * time.Second
+	permissionsRecheckLast  = 2 * time.Minute
+	permissionsRecheckShare = 4
+	permissionsScanRetry    = 5 * time.Minute
+)
+
+// gatePermissions runs a kind's permission gate: it seals the route and requests, parks the operation while
+// a host admin's approval is pending, and returns a parked operation to checking once its hosts allow it.
+func gatePermissions(
+	ctx context.Context, db *reform.DB, op *models.OmOperation, kind OperationKind,
+	ages map[string]time.Duration, subjectFacts map[string]map[string]any,
+) (StartOutcome, error) {
+	now := time.Now()
+	verdict, err := kind.Permissions(op, subjectFacts, now)
+	if err != nil {
+		return "", err
+	}
+	parked := op.Status == models.OmOperationAwaitingPermissions
+	if parked && verdict.Pending && !verdict.Changed {
+		if lastScanAge(ages) < permissionsRecheckGap(now.Sub(verdict.Since)) {
+			return CheckAwaitingPerms, nil
+		}
+		return CheckAwaitingPerms, askFreshReport(ctx, db, op)
+	}
+	if !parked && !verdict.Pending && !verdict.Changed {
+		return "", nil
+	}
+	params := op.Params
+	if verdict.Changed {
+		params = verdict.Params
+	}
+	next, outcome := op.Status, CheckPermsSealed
+	switch {
+	case verdict.Pending:
+		next, outcome = models.OmOperationAwaitingPermissions, CheckAwaitingPerms
+	case parked:
+		next = models.OmOperationChecking
+	}
+	err = db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
+		_, err := tx.Exec(
+			"UPDATE om_operations SET params = $1, status = $2, deadline_at = $3, version = version + 1 "+
+				"WHERE id = $4 AND status = $5 AND version = $6",
+			params, string(next), permissionsDeadline(op, kind, parked && next == models.OmOperationChecking),
+			op.ID, string(op.Status), op.Version)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to record the operation's permissions: %w", err)
+	}
+	return outcome, nil
+}
+
+// permissionsDeadline keeps an operation's deadline, restarting it when the operation leaves the approval
+// wait so the time a host admin took is not counted against the run.
+func permissionsDeadline(op *models.OmOperation, kind OperationKind, restart bool) *time.Time {
+	if restart {
+		return deadlineFromNow(kind.Deadline)
+	}
+	return op.DeadlineAt
+}
+
+// permissionsRecheckGap is how long a parked operation lets its last scan stand.
+func permissionsRecheckGap(waited time.Duration) time.Duration {
+	return min(max(waited/permissionsRecheckShare, permissionsRecheckFirst), permissionsRecheckLast)
+}
+
+// lastScanAge is how long ago the oldest of an operation's subjects was last scanned.
+func lastScanAge(ages map[string]time.Duration) time.Duration {
+	var oldest time.Duration
+	for _, age := range ages {
+		oldest = max(oldest, age)
+	}
+	return oldest
+}
+
+// askFreshReport has the next tick request a scan keyed by the time it was asked for, and wait until it lands.
+func askFreshReport(ctx context.Context, db *reform.DB, op *models.OmOperation) error {
+	_, err := db.WithContext(ctx).Exec(
+		"UPDATE om_operations SET rescan_requested_at = now() WHERE id = $1 AND status = $2 AND version = $3",
+		op.ID, string(op.Status), op.Version)
+	if err != nil {
+		return fmt.Errorf("failed to ask for a fresh report: %w", err)
+	}
+	return nil
 }

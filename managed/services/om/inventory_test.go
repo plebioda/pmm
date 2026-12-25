@@ -919,6 +919,31 @@ func TestAutomationEligibility(t *testing.T) {
 		}, reasons)
 	})
 
+	t.Run("a ready helper stands in for the agent's own sudo", func(t *testing.T) {
+		t.Parallel()
+
+		host := installable(func(h *extensionsHost) {
+			h.Observed[factAgentElevation] = elevationSudoLimited
+			h.Observed[factAgentPermissions] = `{"state":"ready","elevation":"sudo"}`
+		})
+		eligible, reasons, _ := automationEligibility(healthyExecutor, true, false, host, testSupport)
+
+		assert.True(t, eligible)
+		assert.Empty(t, reasons)
+	})
+
+	t.Run("a helper that is not ready leaves the elevation reason", func(t *testing.T) {
+		t.Parallel()
+
+		host := installable(func(h *extensionsHost) {
+			h.Observed[factAgentElevation] = elevationSudoLimited
+			h.Observed[factAgentPermissions] = `{"state":"refused"}`
+		})
+		eligible, _, _ := automationEligibility(healthyExecutor, true, false, host, testSupport)
+
+		assert.False(t, eligible)
+	})
+
 	t.Run("an agent blocked by NoNewPrivileges names that reason", func(t *testing.T) {
 		t.Parallel()
 
