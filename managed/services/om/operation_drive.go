@@ -80,6 +80,10 @@ func driveChecking(
 	}
 	block := runBlockingRules(checkSet, CheckContext{ClusterID: clusterScope(op), Facts: facts, SubjectFacts: subjectFacts})
 	if block.Blocked {
+		// A host admin may have just fixed the block, so only a reading newer than the operation refuses it.
+		if kind.Permissions != nil && awaitingFreshReport(checkSet, facts, ages, time.Since(op.CreatedAt)) {
+			return CheckRescanRequested, askFreshReport(ctx, db, op)
+		}
 		return failChecking(ctx, db, op, block.Reason)
 	}
 	if kind.Permissions != nil {

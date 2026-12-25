@@ -76,6 +76,34 @@ func TestDriveCheckingBlockingRuleFails(t *testing.T) {
 	assert.Equal(t, "not_ready", *errorCode)
 }
 
+func TestDriveCheckingBlocksOnlyOnAReadingNewerThanTheOperation(t *testing.T) {
+	db := lockTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	op := checkingOp(t, db.Querier, clusterID)
+	op.CreatedAt = time.Now().Add(-time.Minute)
+	kind := driveKind(false)
+	kind.Permissions = func(*models.OmOperation, map[string]map[string]any, time.Time) (PermissionOutcome, error) {
+		return PermissionOutcome{}, nil
+	}
+	blocking := CheckSet{
+		Facts: []CheckFact{{Name: "ready"}},
+		Rules: []BlockingRule{func(CheckContext) RuleResult { return RuleResult{Blocked: true, Reason: "not_ready"} }},
+	}
+	drive := func(age time.Duration) StartOutcome {
+		ages := map[string]time.Duration{"ready": age}
+		outcome, err := driveChecking(t.Context(), db, op, kind, blocking, readyFacts(), ages, nil, &fakeScanRequester{}, nil, nil)
+		require.NoError(t, err)
+		return outcome
+	}
+
+	assert.Equal(t, CheckRescanRequested, drive(time.Hour), "a reading from before the operation is taken again")
+	var requestedAt *time.Time
+	require.NoError(t, db.QueryRow("SELECT rescan_requested_at FROM om_operations WHERE id = $1", op.ID).Scan(&requestedAt))
+	assert.NotNil(t, requestedAt)
+
+	assert.Equal(t, CheckFailed, drive(time.Second), "a newer reading refuses the operation")
+}
+
 func TestDriveCheckingAwaitsConfirmation(t *testing.T) {
 	db := lockTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
