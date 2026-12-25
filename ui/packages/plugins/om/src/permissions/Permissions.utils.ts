@@ -263,6 +263,7 @@ const EVENT_LABEL: Record<string, string> = {
   drop: 'Dropped',
   expire: 'Grant ended',
   setup: 'Helper set up',
+  teardown: 'Helper closed',
   adopt: 'Install recorded',
   ceiling: 'Ceiling changed',
   longest: 'Longest grant changed',

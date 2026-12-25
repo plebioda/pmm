@@ -38,6 +38,7 @@ import (
 const usage = `pmm-operations: the host admin's command for what Operations may do as root on this host.
 
   setup --account <name> --elevation sudo|socket [--print-rules]
+  teardown                        close the way in; limits, grants and history stay
   grant <groups or preset> --for 4h | --until <RFC 3339 time> | --default | --permanent [--yes]
   approve <code> [--yes]          approve this host's part of one operation's plan
   adopt [--yes]                   let the helper remove an install made without it
@@ -76,6 +77,8 @@ func main() {
 	switch cmd {
 	case "setup":
 		err = setup(args)
+	case "teardown":
+		err = teardown()
 	case "grant":
 		err = grant(args)
 	case "approve":
@@ -227,19 +230,16 @@ func setup(args []string) error {
 		}
 	}
 	for _, c := range [][]string{{"daemon-reload"}, {"enable", "--now", "pmm-operations.socket", "pmm-operations-expire.timer"}} {
-		out, err := exec.CommandContext(context.Background(), "systemctl", c...).CombinedOutput() //nolint:gosec
+		err = systemctl(c...)
 		if err != nil {
-			return fmt.Errorf("systemctl %s: %s", strings.Join(c, " "), out)
+			return err
 		}
 	}
 	switch *elevation {
 	case operations.ElevationSudo:
 		err = writeSudoers(&p)
 	default:
-		err = os.Remove(paths.Sudoers)
-		if errors.Is(err, os.ErrNotExist) {
-			err = nil
-		}
+		err = removeFile(paths.Sudoers)
 	}
 	if err != nil {
 		return err
@@ -251,6 +251,54 @@ func setup(args []string) error {
 	sayf("Set up for %s (uid %d) through %s.\nHost key sha256 %s\nEvery group's ceiling is host; nothing is granted yet. "+
 		"Next: pmm-operations grant install --for 4h, or approve an operation's code.\n",
 		*account, uid, *elevation, fingerprint)
+	return nil
+}
+
+// teardown removes the sudo rules and the systemd units, waiting for a running action to finish first.
+func teardown() error {
+	_, _, err := operations.LoadPolicy(paths)
+	if errors.Is(err, os.ErrNotExist) {
+		sayf("Nothing to do: this host was never set up.\n")
+		return nil
+	}
+	unlock, err := operations.NewEngine().Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	errs := []error{
+		removeFile(paths.Sudoers),
+		systemctl("disable", "--now", "pmm-operations.socket", "pmm-operations-expire.timer"),
+	}
+	for name := range operations.Units(paths, "") {
+		errs = append(errs, removeFile(filepath.Join(paths.SystemdDir, name)))
+	}
+	errs = append(errs, systemctl("daemon-reload"))
+	err = errors.Join(errs...)
+	if err != nil {
+		return err
+	}
+	err = audit(operations.AuditRecord{Event: "teardown", Result: "ok"})
+	if err != nil {
+		return err
+	}
+	sayf("PMM can no longer act as root on this host. Limits, grants and history stay; run setup to open it again.\n")
+	return nil
+}
+
+func removeFile(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func systemctl(args ...string) error {
+	out, err := exec.CommandContext(context.Background(), "systemctl", args...).CombinedOutput() //nolint:gosec
+	if err != nil {
+		return fmt.Errorf("systemctl %s: %s", strings.Join(args, " "), out)
+	}
 	return nil
 }
 
