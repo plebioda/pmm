@@ -78,7 +78,7 @@ export const CLUSTER_COLUMNS: MRT_ColumnDef<OmClusterRow>[] = [
   {
     accessorKey: 'cluster_name',
     header: columns.cluster,
-    size: 160,
+    size: 200,
     // The only column the search reads.
     enableGlobalFilter: true,
     Cell: ({ row: { original } }) => <ClusterNameLink cluster={original} />,

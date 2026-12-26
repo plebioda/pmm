@@ -28,28 +28,34 @@ import { clusterDisplayName } from '../../FleetClustersTab.utils';
 /** A cluster's name leading to its page, with a Managed badge for a cluster Operations manages. */
 export const ClusterNameLink = ({ cluster }: { cluster: OmClusterRow }) => {
   const base = useOmBase();
+  const name = clusterDisplayName(cluster);
   return (
-    <Stack direction="row" alignItems="center" gap={1}>
+    <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
       <Link
         component={RouterLink}
         to={clusterPath(base, cluster.id)}
         underline="hover"
         fontWeight={500}
         color={cluster.cluster_name ? undefined : 'text.secondary'}
+        title={name}
+        noWrap
+        sx={{ minWidth: 0 }}
       >
-        {clusterDisplayName(cluster)}
+        {name}
       </Link>
       {cluster.managed && (
         <Typography
           variant="caption"
           data-testid="om-cluster-managed"
           sx={{
+            flexShrink: 0,
             color: 'primary.main',
             border: 1,
             borderColor: 'primary.main',
             borderRadius: 1,
             px: 0.5,
             lineHeight: 1.5,
+            whiteSpace: 'nowrap',
           }}
         >
           {Messages.managedBadge}

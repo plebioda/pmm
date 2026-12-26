@@ -389,6 +389,10 @@ describe('FleetClustersTab', () => {
       within(managedRow).getByTestId('om-cluster-managed')
     ).toHaveTextContent('Managed');
     expect(within(monitoredRow).queryByTestId('om-cluster-managed')).toBeNull();
+    // The name link carries its full name as a title, so a truncated name stays identifiable.
+    expect(
+      within(managedRow).getByRole('link', { name: 'managed-rs' })
+    ).toHaveAttribute('title', 'managed-rs');
   });
 
   it('names each cluster state and leads with the critical one', () => {
