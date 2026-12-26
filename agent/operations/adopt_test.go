@@ -84,6 +84,27 @@ func TestRemoveDataOfAMissingFolder(t *testing.T) {
 	assert.True(t, remove("/srv/absent").Refused, "the helper does not say what exists outside the path roots")
 }
 
+func TestHistoryCountsAKeptFolderApart(t *testing.T) {
+	h := newTestHost(t)
+	h.policy.Longest[GroupRemove] = "1h"
+	require.NoError(t, SavePolicy(h.e.Paths, h.policy))
+	h.grant(KindFor, time.Hour, GroupRemove)
+	require.NoError(t, os.MkdirAll(h.host("/var/log/mongodb"), 0o750))
+	require.NoError(t, os.WriteFile(h.e.Paths.MongodConfig, []byte(freshConfig), 0o600))
+
+	resp := h.run(GroupRemove, Request{Action: "remove.data", Args: map[string]string{"path": "/var/log/mongodb"}})
+	assert.True(t, resp.Refused, "the caller still learns that nothing was removed")
+	assert.Equal(t, "/var/log/mongodb was not created by the helper, so it is left alone", resp.Error)
+	assert.DirExists(t, h.host("/var/log/mongodb"))
+	history := h.check().History
+	require.NotEmpty(t, history)
+	assert.Equal(t, []int{1, 0, 1}, []int{history[0].Count, history[0].Failed, history[0].Kept})
+
+	assert.True(t, h.run(GroupRemove, Request{Action: "remove.config"}).Refused)
+	history = h.check().History
+	assert.Equal(t, []int{2, 1, 1}, []int{history[0].Count, history[0].Failed, history[0].Kept})
+}
+
 func TestAdoptHandsOverASudoInstall(t *testing.T) {
 	h := newTestHost(t)
 	h.policy.Longest[GroupRemove] = "1h"
@@ -145,7 +166,8 @@ func TestHistoryFoldsUsesAndRefusals(t *testing.T) {
 		{Time: at(0), Event: "approve", Caller: "root (sudo from ann)", GrantID: "g1", OperationID: "op-1", Result: "ok", Values: map[string]string{"code": "7Q4M-2KXD"}},
 		{Time: at(1), Event: "start", Caller: "pmm-agent", GrantID: "g1", OperationID: "op-1", Action: "service.stop", Result: "pending"},
 		{Time: at(1), Event: "done", Caller: "pmm-agent", GrantID: "g1", OperationID: "op-1", Action: "service.stop", Result: "ok"},
-		{Time: at(2), Event: "done", Caller: "pmm-agent", GrantID: "own-rollback:g1", OperationID: "op-1", Action: "remove.data", Result: "refused"},
+		{Time: at(2), Event: "done", Caller: "pmm-agent", GrantID: "own-rollback:g1", OperationID: "op-1", Action: "remove.config", Result: "refused"},
+		{Time: at(2), Event: "done", Caller: "pmm-agent", GrantID: "g1", OperationID: "op-1", Action: "remove.data", Result: "kept"},
 		{Time: at(3), Event: "refused", Caller: "pmm-agent", Action: "service.start", Result: "refused", Detail: "no grant"},
 		{Time: at(4), Event: "refused", Caller: "pmm-agent", Action: "service.start", Result: "refused", Detail: "no grant"},
 		{Time: at(5), Event: "drop", Caller: "pmm-agent", PMMUser: "admin", GrantID: "g1", OperationID: "op-1", Result: "ok"},
@@ -157,7 +179,7 @@ func TestHistoryFoldsUsesAndRefusals(t *testing.T) {
 	assert.Equal(t, []HistoryEntry{
 		{Time: at(5), Event: "drop", By: "admin", GrantID: "g1", OperationID: "op-1"},
 		{Time: at(4), Event: "refused", By: "pmm-agent", Action: "service.start", Detail: "no grant", Count: 2},
-		{Time: at(2), Event: "use", By: "pmm-agent", GrantID: "g1", OperationID: "op-1", Count: 2, Failed: 1},
+		{Time: at(2), Event: "use", By: "pmm-agent", GrantID: "g1", OperationID: "op-1", Count: 3, Failed: 1, Kept: 1},
 		{Time: at(0), Event: "approve", By: "root (sudo from ann)", GrantID: "g1", OperationID: "op-1", Detail: "code=7Q4M-2KXD"},
 	}, got)
 	assert.Equal(t, got, h.check().History)

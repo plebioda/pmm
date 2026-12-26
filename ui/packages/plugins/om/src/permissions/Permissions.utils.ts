@@ -62,6 +62,7 @@ export interface HelperEvent {
   detail?: string;
   count?: number;
   failed?: number;
+  kept?: number;
 }
 
 /** The `agent.permissions` fact: what the host's helper allows the agent. */
@@ -278,7 +279,14 @@ export function historyLine(event: HelperEvent): string {
   const times = `${count} ${count === 1 ? 'action' : 'actions'}`;
   const what =
     event.event === 'use'
-      ? `Ran ${times}${event.failed ? `, ${event.failed} failed` : ''}`
+      ? [
+          `Ran ${times}`,
+          event.failed && `${event.failed} failed`,
+          event.kept &&
+            `${event.kept} ${event.kept === 1 ? 'folder' : 'folders'} kept`,
+        ]
+          .filter(Boolean)
+          .join(', ')
       : `${EVENT_LABEL[event.event] ?? event.event}${count > 1 ? ` ${count} times` : ''}`;
   const subject = [
     event.action,

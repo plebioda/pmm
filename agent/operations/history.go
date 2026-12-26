@@ -48,6 +48,8 @@ type HistoryEntry struct {
 	// Count is how many actions or refusals the entry folds; Failed is how many of those did not succeed.
 	Count  int `json:"count,omitempty"`
 	Failed int `json:"failed,omitempty"`
+	// Kept is how many removals left a folder the helper did not create; they are not in Failed.
+	Kept int `json:"kept,omitempty"`
 }
 
 // History summarises the end of the audit file, newest first.
@@ -110,6 +112,7 @@ func foldHistory(records []AuditRecord) []HistoryEntry {
 		if i, seen := index[key]; seen {
 			entries[i].Count += entry.Count
 			entries[i].Failed += entry.Failed
+			entries[i].Kept += entry.Kept
 			continue
 		}
 		if len(entries) < historyLength {
@@ -130,7 +133,11 @@ func historyEntry(r AuditRecord) (HistoryEntry, bool) {
 		return entry, false
 	case "done":
 		entry.Event, entry.Count = "use", 1
-		if r.Result != "ok" {
+		switch r.Result {
+		case "ok":
+		case resultKept:
+			entry.Kept = 1
+		default:
 			entry.Failed = 1
 		}
 	case "refused":

@@ -128,7 +128,14 @@ func NewEngine() *Engine {
 	return &Engine{Paths: DefaultPaths, Now: time.Now, Runner: execRunner{}}
 }
 
-type refusal struct{ msg string }
+// The audit result of a removal that left a folder the helper did not create.
+const resultKept = "kept"
+
+type refusal struct {
+	msg string
+	// kept marks a removal the helper declined because the target is not its own, which is no failure.
+	kept bool
+}
 
 func (r refusal) Error() string { return r.msg }
 
@@ -394,8 +401,11 @@ func (e *Engine) run(ctx context.Context, env Envelope, c Caller, p *Policy) Res
 	done.Event, done.GrantID = "done", auth.label
 	if err != nil {
 		done.Result, done.Detail = "failed", err.Error()
-		if _, ok := errors.AsType[refusal](err); ok {
+		if r, ok := errors.AsType[refusal](err); ok {
 			done.Result = "refused"
+			if r.kept {
+				done.Result = resultKept
+			}
 		}
 		_ = Audit(e.Paths, done)
 		resp := failed(err)

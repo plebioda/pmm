@@ -651,7 +651,7 @@ func removeDataDir(x *actionCtx, args map[string]string) (*Receipt, error) {
 		if underRoot(path, x.policy.PathRoots) != "" && !pathExists(filepath.Join(x.paths().Root, path)) {
 			return &Receipt{Values: map[string]string{"path": path, "removed": "nothing"}}, nil
 		}
-		return nil, refuse("%s was not created by the helper, so it is left alone", Sanitize(path))
+		return nil, refusal{msg: Sanitize(path) + " was not created by the helper, so it is left alone", kept: true}
 	}
 	state, _ := x.runCmd(time.Minute, "systemctl", "is-active", mongodUnit)
 	if !slices.Contains(inactiveService, strings.TrimSpace(state)) {

@@ -239,6 +239,15 @@ describe('historyLine', () => {
     expect(historyLine({ ...at, event: 'use', count: 1 })).toBe('Ran 1 action');
   });
 
+  it('counts folders the helper kept apart from failures', () => {
+    expect(historyLine({ ...at, event: 'use', count: 8, kept: 1 })).toBe(
+      'Ran 8 actions, 1 folder kept'
+    );
+    expect(
+      historyLine({ ...at, event: 'use', count: 8, failed: 1, kept: 2 })
+    ).toBe('Ran 8 actions, 1 failed, 2 folders kept');
+  });
+
   it('names who did it and what was refused', () => {
     expect(
       historyLine({ ...at, event: 'drop', grant_id: 'a', by: 'pmm:alice' })
