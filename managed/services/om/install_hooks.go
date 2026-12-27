@@ -167,6 +167,20 @@ func installRunID(q *reform.Querier, operationID string) (string, error) {
 	return ref.RunID, nil
 }
 
+// installRunOpen reports whether the install operation that created an om_bootstrap run has yet to settle.
+func installRunOpen(q *reform.Querier, runID string) (bool, error) {
+	open := false
+	err := q.QueryRow(
+		"SELECT EXISTS (SELECT 1 FROM om_operations o JOIN om_operation_steps s ON s.operation_id = o.id "+
+			"WHERE o.kind = $1 AND s.phase = $2 AND s.step = $3 AND s.result->>'run_id' = $4 "+
+			"AND o.status NOT IN ('succeeded', 'cancelled', 'rolled_back', 'abandoned', 'external'))",
+		installKind, installBootstrapPhase, installBootstrapStep, runID).Scan(&open)
+	if err != nil {
+		return false, fmt.Errorf("failed to find the install operation of run %s: %w", runID, err)
+	}
+	return open, nil
+}
+
 // installOnTerminal tombstones the records an install created when it ends on a non-success terminal, so
 // a retry may reuse the cluster name and hosts the live-unique indexes guard.
 func installOnTerminal(tx *reform.TX, op *models.OmOperation) error {
