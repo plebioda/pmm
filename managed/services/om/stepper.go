@@ -33,11 +33,11 @@ const bootstrapPollInterval = 15 * time.Second
 const bootstrapInventoryRefreshWindow = 5 * time.Minute
 
 // A run with no finish time cannot be aged, so it is not held.
-func refreshRetryWindowOpen(run *extensionsBootstrapRun, now time.Time) bool {
-	if run.FinishedAt == nil {
+func refreshRetryWindowOpen(finishedAt *time.Time, now time.Time) bool {
+	if finishedAt == nil {
 		return false
 	}
-	return now.Sub(*run.FinishedAt) < bootstrapInventoryRefreshWindow
+	return now.Sub(*finishedAt) < bootstrapInventoryRefreshWindow
 }
 
 const (
@@ -216,15 +216,37 @@ func (s *Service) finishBootstrapRun(ctx context.Context, run *extensionsBootstr
 	}
 }
 
-// completeSucceededRun registers a succeeded run's hosts with PMM, then marks the run registered once the
-// inventory app shows a service on each host or bootstrapInventoryRefreshWindow has passed.
+// completeSucceededRun registers a succeeded run's hosts with PMM and takes the run out of the sweep once the inventory
+// app shows a service on each host, bootstrapInventoryRefreshWindow has passed, or its cluster is uninstalled.
 func (s *Service) completeSucceededRun(ctx context.Context, run *extensionsBootstrapRun) {
+	// Read before the marker: the operation writes the members and the marker in the transaction that settles it.
+	op, err := findInstallOperation(s.db.Querier, run.ID)
+	if err != nil {
+		s.l.Warnf("bootstrap run %s: %s", run.ID, err)
+		return
+	}
+	finishedAt := run.FinishedAt
+	if op != nil {
+		switch op.Status {
+		case models.OmOperationSucceeded:
+			finishedAt = op.FinishedAt
+		case models.OmOperationFailed, models.OmOperationCancelled, models.OmOperationRolledBack, models.OmOperationAbandoned:
+			// The run installed a mongod all the same, so it is monitored without a cluster.
+		default:
+			return
+		}
+	}
 	secret, err := models.FindOmBootstrapSecretByRunID(s.db.Querier, run.ID)
 	if err != nil {
 		s.l.Warnf("bootstrap run %s: succeeded but has no stored secret to register with: %s", run.ID, err)
 		return
 	}
 	environment, cluster := s.bootstrapRunConfigLabels(run.ID)
+	clusterID, err := models.FindOmClusterIDByInstallRun(s.db.Querier, run.ID)
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		s.l.Warnf("bootstrap run %s: %s", run.ID, err)
+		return
+	}
 
 	hostsByExecutor, err := s.inventoryHostsByExecutor(ctx)
 	if err != nil {
@@ -240,15 +262,22 @@ func (s *Service) completeSucceededRun(ctx context.Context, run *extensionsBoots
 			s.l.Warnf("bootstrap run %s: executor %s has no row in the inventory app yet", run.ID, host.Host)
 			continue
 		}
-		refs, err := s.registerBootstrapHost(ctx, inventoryHost.NodeID, host.Host, run.ReplicaSetName, run.Port, environment, cluster,
+		err := s.registerBootstrapHost(ctx, clusterID, inventoryHost.NodeID, host.Host, run.ReplicaSetName, run.Port, environment, cluster,
 			secret.MongoDBUsername.Reveal(), secret.MongoDBPassword.Reveal())
+		if errors.Is(err, errInstalledClusterRemoved) {
+			// Nothing is left to monitor, so the run only has to leave the sweep.
+			s.markRunRegistered(run.ID)
+			return
+		}
+		if errors.Is(err, models.ErrOmServiceLinked) {
+			// A retry cannot link the member while the other one holds the service, so the host counts as done.
+			s.l.Warnf("bootstrap run %s: the member on %s stays unlinked: %s", run.ID, host.Host, err)
+			done++
+			continue
+		}
 		if err != nil {
 			s.l.Warnf("bootstrap run %s: failed to register %s with PMM: %s", run.ID, host.Host, err)
 			continue
-		}
-		err = models.LinkInstalledMemberByHost(s.db.Querier, host.Host, refs.nodeID, refs.serviceID, refs.exporterAgentID)
-		if err != nil {
-			s.l.Warnf("bootstrap run %s: registered %s but failed to link its member: %s", run.ID, host.Host, err)
 		}
 		done++
 		if len(inventoryHost.Services) == 0 {
@@ -265,14 +294,19 @@ func (s *Service) completeSucceededRun(ctx context.Context, run *extensionsBoots
 	if done < len(run.Hosts) {
 		return
 	}
-	if len(unconfirmed) > 0 && refreshRetryWindowOpen(run, time.Now()) {
+	if len(unconfirmed) > 0 && refreshRetryWindowOpen(finishedAt, time.Now()) {
 		// The sync answers 202 and completes in the background, so this tick's probe can miss the service;
 		// keep the run in the sweep until a later tick sees it.
 		return
 	}
-	err = models.MarkOmBootstrapRunRegistered(s.db.Querier, run.ID)
+	s.markRunRegistered(run.ID)
+}
+
+// markRunRegistered takes a finished run out of the sweep.
+func (s *Service) markRunRegistered(runID string) {
+	err := models.MarkOmBootstrapRunRegistered(s.db.Querier, runID)
 	if err != nil {
-		s.l.Warnf("bootstrap run %s: registered every host, but failed to record it: %s", run.ID, err)
+		s.l.Warnf("bootstrap run %s: failed to take it out of the sweep: %s", runID, err)
 	}
 }
 
