@@ -106,7 +106,7 @@ func TestOmAppendClusterState(t *testing.T) {
 	})
 }
 
-func TestLinkInstalledMemberByHost(t *testing.T) {
+func TestLinkInstalledMember(t *testing.T) {
 	db := omTestDB(t)
 	node, err := models.CreateNode(db.Querier, models.GenericNodeType, &models.CreateNodeParams{NodeName: "node00"})
 	require.NoError(t, err)
@@ -132,7 +132,7 @@ func TestLinkInstalledMemberByHost(t *testing.T) {
 	}
 	require.NoError(t, db.Insert(member))
 
-	require.NoError(t, models.LinkInstalledMemberByHost(db.Querier, "node00", node.NodeID, service.ServiceID, exporter.AgentID))
+	require.NoError(t, models.LinkInstalledMember(db.Querier, clusterID, "node00", node.NodeID, service.ServiceID, exporter.AgentID))
 
 	require.NoError(t, db.Reload(member))
 	require.NotNil(t, member.NodeID)
@@ -143,11 +143,54 @@ func TestLinkInstalledMemberByHost(t *testing.T) {
 	assert.Equal(t, exporter.AgentID, *member.ExporterAgentID)
 
 	t.Run("leaves an already-linked member and an unknown host untouched", func(t *testing.T) {
-		require.NoError(t, models.LinkInstalledMemberByHost(db.Querier, "node00", node.NodeID, service.ServiceID, exporter.AgentID))
-		require.NoError(t, models.LinkInstalledMemberByHost(db.Querier, "no-such-host", node.NodeID, service.ServiceID, exporter.AgentID))
+		require.NoError(t, models.LinkInstalledMember(db.Querier, clusterID, "node00", node.NodeID, service.ServiceID, exporter.AgentID))
+		require.NoError(t, models.LinkInstalledMember(db.Querier, clusterID, "no-such-host", node.NodeID, service.ServiceID, exporter.AgentID))
 		require.NoError(t, db.Reload(member))
 		assert.Equal(t, node.NodeID, *member.NodeID)
 	})
+}
+
+func TestFindOmClusterIDByInstallRun(t *testing.T) {
+	db := omTestDB(t)
+	clusterID := newCluster(t, db.Querier)
+	opID := newOperation(t, db.Querier, &clusterID)
+	require.NoError(t, db.InTransactionContext(t.Context(), nil, func(tx *reform.TX) error {
+		return models.InsertInstallMarker(tx, uuid.New().String(), clusterID, opID, "run-123")
+	}))
+
+	found, err := models.FindOmClusterIDByInstallRun(db.Querier, "run-123")
+	require.NoError(t, err)
+	assert.Equal(t, clusterID, found)
+
+	_, err = models.FindOmClusterIDByInstallRun(db.Querier, "run-456")
+	require.ErrorIs(t, err, models.ErrNotFound)
+}
+
+func TestLockOmClusterStatus(t *testing.T) {
+	db := omTestDB(t)
+	clusterID := newCluster(t, db.Querier)
+
+	err := db.InTransactionContext(t.Context(), nil, func(tx *reform.TX) error {
+		clusterStatus, err := models.LockOmClusterStatus(tx, clusterID)
+		require.NoError(t, err)
+		assert.Equal(t, models.OmClusterInstalling, clusterStatus)
+
+		return db.InTransactionContext(t.Context(), nil, func(other *reform.TX) error {
+			_, err := other.Exec("SET LOCAL lock_timeout = '100ms'")
+			require.NoError(t, err)
+			_, err = other.Exec("UPDATE om_clusters SET status = 'removing' WHERE id = $1", clusterID)
+			return err
+		})
+	})
+	var pqErr *pq.Error
+	require.ErrorAs(t, err, &pqErr)
+	assert.Equal(t, "lock_not_available", pqErr.Code.Name(), "the uninstall waits for the holder")
+
+	err = db.InTransactionContext(t.Context(), nil, func(tx *reform.TX) error {
+		_, err := models.LockOmClusterStatus(tx, uuid.New().String())
+		return err
+	})
+	require.ErrorIs(t, err, models.ErrNotFound)
 }
 
 func TestInsertInstallMarker(t *testing.T) {

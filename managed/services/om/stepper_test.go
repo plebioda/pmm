@@ -432,6 +432,40 @@ func TestCompleteSucceededRun(t *testing.T) {
 		assert.Contains(t, registered, "run-abc")
 	})
 
+	t.Run("leaves no service behind for a cluster uninstalled before its registration", func(t *testing.T) {
+		db := storeTestDB(t)
+		node00, _ := registerTestNode(t, db, "node00")
+		installedCluster(t, db, models.OmClusterRemoved, "run-abc")
+		require.NoError(t, models.CreateOmBootstrapSecret(db.Querier, &models.OmBootstrapSecret{
+			RunID:           "run-abc",
+			MongoDBUsername: "admin",
+			MongoDBPassword: "secret",
+			KeyFile:         "keyfile-content",
+		}))
+
+		stub := newSEPStub(t, http.StatusOK,
+			fmt.Sprintf(`{"items": [{"node_id": %q, "executor_host": "node00", "services": []}], "total": 1, "offset": 0, "limit": 200}`, node00))
+		svc := (&Service{db: db, l: logrus.WithField("test", t.Name())}).
+			WithProbeSource(stub.server.URL, "test-token")
+
+		svc.completeSucceededRun(asService(t.Context()), &extensionsBootstrapRun{
+			ID:             "run-abc",
+			Status:         bootstrapRunSucceeded,
+			ReplicaSetName: "rs-test",
+			Port:           27017,
+			Hosts:          []extensionsBootstrapHost{{Host: "node00"}},
+		})
+
+		services, err := models.FindServices(db.Querier, models.ServiceFilters{NodeID: node00})
+		require.NoError(t, err)
+		assert.Empty(t, services)
+		assert.Len(t, stub.calls, 1, "nothing was registered, so nothing needs a sync")
+
+		registered, err := models.FindRegisteredOmBootstrapRunIDs(db.Querier)
+		require.NoError(t, err)
+		assert.Contains(t, registered, "run-abc", "the run leaves the sweep")
+	})
+
 	t.Run("leaves a run whose host the inventory app has not seen for the next tick", func(t *testing.T) {
 		db := storeTestDB(t)
 		node00, _ := registerTestNode(t, db, "node00")

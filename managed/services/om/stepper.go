@@ -225,6 +225,11 @@ func (s *Service) completeSucceededRun(ctx context.Context, run *extensionsBoots
 		return
 	}
 	environment, cluster := s.bootstrapRunConfigLabels(run.ID)
+	clusterID, err := models.FindOmClusterIDByInstallRun(s.db.Querier, run.ID)
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		s.l.Warnf("bootstrap run %s: %s", run.ID, err)
+		return
+	}
 
 	hostsByExecutor, err := s.inventoryHostsByExecutor(ctx)
 	if err != nil {
@@ -240,15 +245,16 @@ func (s *Service) completeSucceededRun(ctx context.Context, run *extensionsBoots
 			s.l.Warnf("bootstrap run %s: executor %s has no row in the inventory app yet", run.ID, host.Host)
 			continue
 		}
-		refs, err := s.registerBootstrapHost(ctx, inventoryHost.NodeID, host.Host, run.ReplicaSetName, run.Port, environment, cluster,
+		err := s.registerBootstrapHost(ctx, clusterID, inventoryHost.NodeID, host.Host, run.ReplicaSetName, run.Port, environment, cluster,
 			secret.MongoDBUsername.Reveal(), secret.MongoDBPassword.Reveal())
+		if errors.Is(err, errInstalledClusterRemoved) {
+			// Nothing is left to monitor, so the run only has to leave the sweep.
+			s.markRunRegistered(run.ID)
+			return
+		}
 		if err != nil {
 			s.l.Warnf("bootstrap run %s: failed to register %s with PMM: %s", run.ID, host.Host, err)
 			continue
-		}
-		err = models.LinkInstalledMemberByHost(s.db.Querier, host.Host, refs.nodeID, refs.serviceID, refs.exporterAgentID)
-		if err != nil {
-			s.l.Warnf("bootstrap run %s: registered %s but failed to link its member: %s", run.ID, host.Host, err)
 		}
 		done++
 		if len(inventoryHost.Services) == 0 {
@@ -270,9 +276,14 @@ func (s *Service) completeSucceededRun(ctx context.Context, run *extensionsBoots
 		// keep the run in the sweep until a later tick sees it.
 		return
 	}
-	err = models.MarkOmBootstrapRunRegistered(s.db.Querier, run.ID)
+	s.markRunRegistered(run.ID)
+}
+
+// markRunRegistered takes a finished run out of the sweep.
+func (s *Service) markRunRegistered(runID string) {
+	err := models.MarkOmBootstrapRunRegistered(s.db.Querier, runID)
 	if err != nil {
-		s.l.Warnf("bootstrap run %s: registered every host, but failed to record it: %s", run.ID, err)
+		s.l.Warnf("bootstrap run %s: failed to record it as registered: %s", runID, err)
 	}
 }
 
