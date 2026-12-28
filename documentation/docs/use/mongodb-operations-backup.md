@@ -19,6 +19,79 @@ Before you take the first backup, use the **Backup** column on the **Clusters** 
 
 Each cluster needs its own storage path. PMM refuses to configure or back up a cluster whose path is the same as another cluster's, contains it, or lies inside it.
 
+## Let PMM place the storage keys
+
+PBM needs a key to reach an S3 storage. In the backup settings, you can type this key into PMM, or give the hosts their own keys or an instance role.
+
+To type a key, select **Keys typed into PMM** under **Storage keys**. If you don't see this option, your PMM Server doesn't offer typed keys yet: give the hosts their own keys or an instance role.
+
+When you apply the settings, PMM stores the key on every member that holds data and restarts `pbm-agent` there, one member at a time. If you apply the same settings again, members that already use the key are normally not restarted. If the files on a host differ from what PMM would write now, for example after an upgrade of systemd, PMM stores the key there again and restarts `pbm-agent`. MongoDB isn't restarted, and you don't put any file on a host yourself.
+
+PMM doesn't write the key to PBM's configuration, to MongoDB, or to a backup. Administrators of a host, and the operating system user that runs `mongod`, can read it there. With systemd 250 or later, the key is encrypted on disk. With systemd 247 to 249, it is in a file that only root can read, but it is not encrypted.
+
+Typed keys need systemd 247 or later on every member that holds data. If a host has an older one, for example Red Hat Enterprise Linux 8 or Ubuntu 20.04, PMM refuses the settings before it changes anything. Choose **Keys on the hosts or an instance role** for that cluster.
+
+If a host already has its own key in `/etc/pbm-agent/storage.env`, PBM uses the typed key and ignores the AWS keys in that file. Other variables in the file stay in effect. PMM leaves the file in place and says so in the backup settings.
+
+### Use one key for each cluster
+
+Create a separate key for each cluster, and limit it at your storage provider to that cluster's path. With the default path template, this is `{project_id}/{cluster_id}` in the bucket.
+
+The backup settings in the UI set the key of one cluster. To set a key for a project or for all clusters, use the PMM API (`PUT /v1/om/settings/backupStorage`), then click **Configure PBM** on each cluster that uses it.
+
+A key that you set for a project or for all clusters is stored on the hosts of every cluster that uses it. Each of those hosts can then read, change, and delete the backups of all of them.
+
+### Replace a storage key
+
+To replace a key without a gap in your backups:
+{.power-number}
+
+1. Create the new key at your storage provider. Leave the old one active.
+2. In the cluster's **Backup settings**, click **Replace keys**, type the new key, and click **Save**.
+3. Review the change and click **Approve and apply**. PMM changes one member at a time.
+4. Open the backup settings again. If PMM shows **Do not revoke the old key yet**, the old key is or may be on the hosts that it names. Bring them back, then apply the settings again.
+5. Revoke the old key at your storage provider when PMM says that you can.
+
+If a member stops during the change, PMM takes no backup and starts no restore until you apply the settings again, for which every member must be connected.
+
+### When a host is gone for good
+
+PMM can't tell whether a host that it can't reach still has a key, so it keeps asking you not to revoke that key. While the host's member is in the replica set, PMM also can't finish a change of the storage settings. If the host never comes back:
+{.power-number}
+
+1. [Remove the lost member from the replica set](https://www.mongodb.com/docs/manual/tutorial/remove-replica-set-member/). Run the command on the primary. If the lost host was the primary, wait until the other members have elected a new one.
+2. [Remove the MongoDB service](dashboard-inventory.md#remove-services) of the lost host from PMM. PMM can then change the settings of the other members without this host.
+3. Set a new key wherever the old one is used, and apply it. If the old key belongs to a project or to all clusters, apply the new one to every cluster that uses it.
+4. Revoke the old key at your storage provider.
+5. In the notice about the old key, click **I have replaced this key at the provider**, then **Yes, the key is revoked**. The title of the notice changes to **Marked as replaced at the storage provider**. PMM accepts this only when no managed cluster uses the key any more and no host whose MongoDB service is still in PMM may have it.
+
+If a change of the settings has already failed because `pbm-agent` isn't ok on the lost host, remove the member from the replica set, then click **Resume**. When the change has succeeded, continue with the steps that remain.
+
+!!! warning "Two members are not enough for long"
+    A replica set with two members left needs both of them for a majority. If one more stops, the cluster takes no writes. Add a third member soon.
+
+PMM notices at once that a host was stopped. If a host vanishes from the network, PMM can show it as connected for up to about 20 minutes. If PMM waits for such a host while it checks the members, the dialogs that configure PBM, run or delete a backup, restore, or stop managing a cluster say so, usually after about a minute. The dialogs that install and uninstall PBM don't.
+
+PMM can't uninstall PBM from a lost host, so it also refuses to uninstall this cluster. To end PMM's management of the cluster, [stop managing it](#stop-managing-a-cluster) and keep the key: clear **Remove the storage key PMM placed on the hosts** in the dialog. Then delete the key from the remaining hosts yourself.
+
+### Stop managing a cluster
+
+When you stop managing a cluster, PMM removes the key from its hosts by default. Backups that you then run yourself fail until you give the hosts a key. To keep the key, clear **Remove the storage key PMM placed on the hosts** in the dialog.
+
+Before you run your own backups, check that `pbm-agent` runs on every member that holds data. If it doesn't, start it.
+
+If a host isn't connected, PMM can't remove its key and stops. Connect the host and click **Resume**, or abandon the operation, start again with the key kept, and replace the key at your storage provider. If the dialog says that a member has not answered, bring its host back, or click **Cancel** and start again with the key kept.
+
+!!! warning "A key that stays is yours to remove"
+    PMM can no longer replace or remove a key that it left on the hosts. If you set the key for a project or for all clusters, these hosts can still reach the backups of the other clusters that use it.
+
+To delete a key that stayed, on each host:
+{.power-number}
+
+1. Remove the files `60-pmm-storage.conf` and `60-pmm-storage.env` from `/etc/systemd/system/pbm-agent.service.d/`.
+2. Run `systemctl daemon-reload` and restart `pbm-agent`.
+3. Remove the files `/etc/credstore.encrypted/pbm_storage` and `/etc/credstore/pbm_storage`, and the directory `/var/lib/pmm-extensions/om-backup/storage-key-previous`, if they exist.
+
 ## Back up a cluster
 
 PMM takes a full logical backup while the cluster keeps serving. To take one:
@@ -87,7 +160,7 @@ After you change the cluster's storage settings, you can delete a backup only af
 To uninstall PBM from a cluster, open the actions menu in the cluster's **Backup** column and click **Uninstall PBM**. The backups in the storage and the cluster's backup settings are kept.
 
 !!! warning "Save your own encryption key first"
-    PMM also removes every storage key and encryption key from PBM's records in the cluster's database, including keys that you set yourself. If PBM encrypts your backups with a key that you set, save that key before you uninstall. You can't read those backups without it.
+    PMM removes the storage keys that it placed on the hosts and deletes the key that you typed for this cluster. A key set for its project or for all clusters stays. PMM also removes every storage key and encryption key from PBM's records in the cluster's database, including keys that you set yourself. If PBM encrypts your backups with a key that you set, save that key before you uninstall. You can't read those backups without it.
 
 ## When PMM loses contact with a host
 
