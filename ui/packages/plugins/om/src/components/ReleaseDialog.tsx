@@ -40,17 +40,7 @@ import {
   useTriggerRelease,
 } from '../operationHooks';
 
-/**
- * The dialog that stops PMM managing a cluster and watches the release to a result.
- *
- * It follows the operation lifecycle rather than a one-shot call: opening it triggers the
- * release once (to `checking`), it polls to `awaiting_confirmation`, states what the release
- * removes, and a plain confirm releases it - there is no typed phrase, since the cluster keeps
- * running and nothing on the database is changed. Unlike an uninstall it watches the run here
- * rather than handing over: the one step (dropping PMM's automation user) is short. Dismissing
- * before it runs cancels the operation so it does not hold the cluster; dismissing a running one
- * leaves it alone.
- */
+/** The dialog that confirms a release and watches it to a result; dismissing it before the release runs cancels it. */
 export const ReleaseDialog = ({
   clusterId,
   clusterName,
@@ -201,7 +191,8 @@ export const ReleaseDialog = ({
               monitored.
             </Typography>
             <Alert severity="info">
-              No member is restarted and nothing on the database is changed.
+              No member is restarted, and apart from that user nothing in the
+              database changes.
             </Alert>
             {confirm.isError && (
               <OmError

@@ -184,9 +184,56 @@ describe('FixElevationDialog', () => {
     );
   });
 
+  const helperHost = (overrides: Partial<OmInventoryHost> = {}) =>
+    host({
+      agent_elevation: 'AGENT_ELEVATION_SUDO_LIMITED',
+      observed: {
+        'agent.permissions': JSON.stringify({
+          state: 'ready',
+          elevation: 'sudo',
+        }),
+      },
+      ...overrides,
+    });
+
+  it('credits the helper, not root, when the members pass through it', () => {
+    useOmOperation.mockReturnValue({
+      data: operation({ status: 'succeeded' }),
+    });
+    useOmInventoryHosts.mockReturnValue({ data: [helperHost()] });
+    open();
+    expect(
+      screen.getByText('Check agent access on rs-prod')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/helper is ready on every member of rs-prod/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/can become root/i)).not.toBeInTheDocument();
+  });
+
+  it('claims root for no member when they pass in different ways', () => {
+    useOmOperation.mockReturnValue({
+      data: operation({ status: 'succeeded' }),
+    });
+    useOmInventoryHosts.mockReturnValue({
+      data: [
+        helperHost(),
+        host({ node_id: 'node-2', agent_elevation: 'AGENT_ELEVATION_ROOT' }),
+      ],
+    });
+    open();
+    expect(
+      screen.getByText(/Every member of rs-prod passed the check/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/can become root/i)).not.toBeInTheDocument();
+  });
+
   it('reports every agent can elevate on success', () => {
     useOmOperation.mockReturnValue({
       data: operation({ status: 'succeeded' }),
+    });
+    useOmInventoryHosts.mockReturnValue({
+      data: [host({ agent_elevation: 'AGENT_ELEVATION_ROOT' })],
     });
     open();
     expect(screen.getByText(/can become root/i)).toBeInTheDocument();

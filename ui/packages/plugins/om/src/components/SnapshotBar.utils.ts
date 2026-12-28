@@ -22,6 +22,7 @@ import type { OmLastScan } from '../inventoryHooks';
 export const describeLastScan = ({
   status,
   finishedAt,
+  truncated,
 }: OmLastScan): { label: string; tooltip: string } => {
   if (status === 'pending') {
     return {
@@ -34,6 +35,12 @@ export const describeLastScan = ({
       label: 'Scan history unavailable',
       tooltip:
         'The scan history could not be read, so when the nodes were last scanned is not known.',
+    };
+  }
+  if (!finishedAt && truncated) {
+    return {
+      label: 'No recent scan of every node',
+      tooltip: 'None of the latest scans covered every node.',
     };
   }
   return finishedAt

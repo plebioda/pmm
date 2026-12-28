@@ -78,6 +78,9 @@ const installing = (status: OmBootstrapStep['status']) => [
 describe('bootstrapStepLabel', () => {
   it('labels a step PMM Extensions is known to send', () => {
     expect(bootstrapStepLabel('install_package')).toBe('Installing packages');
+    expect(bootstrapStepLabel('create_pmm_automation_user')).toBe(
+      'Creating the PMM automation user'
+    );
   });
 
   it('falls back to the raw key for a step it does not know', () => {

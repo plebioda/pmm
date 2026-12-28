@@ -38,12 +38,27 @@ import {
   useTriggerElevationFix,
 } from '../operationHooks';
 import { useOmInventoryHosts } from '../inventoryHooks';
-import { hostNeedsElevationFix } from '../permissions/Permissions.utils';
-import type { OmInventoryService } from '../types';
+import {
+  helperReady,
+  hostNeedsElevationFix,
+  isUnrestricted,
+} from '../permissions/Permissions.utils';
+import type { OmInventoryHost, OmInventoryService } from '../types';
 
 /** Whether a cluster service only votes, so a host that runs only it carries no agent to fix. */
 const isArbiterService = (service: OmInventoryService): boolean =>
   (service.role ?? '').toUpperCase() === 'ARBITER';
+
+/** What a passed check proves about the members, by how their agents get root work done. */
+const successText = (members: OmInventoryHost[], cluster: string): string => {
+  if (members.length > 0 && members.every(isUnrestricted)) {
+    return `Every member's pmm-agent can become root. Operations can manage ${cluster}.`;
+  }
+  if (members.length > 0 && members.every(helperReady)) {
+    return `The permissions helper is ready on every member of ${cluster}. PMM has no root access of its own there: a host admin grants what an operation needs.`;
+  }
+  return `Every member of ${cluster} passed the check. The Permissions page shows what PMM can do on each host.`;
+};
 
 /** The check-only dialog that verifies a managed cluster's member agents can become root, showing each blocked member's sudoers remediation and a Re-check. */
 export const FixElevationDialog = ({
@@ -99,17 +114,17 @@ export const FixElevationDialog = ({
   const elevationBlocked =
     failed && ELEVATION_ERROR_CODES.includes(operation?.error_code ?? '');
 
-  // The target hosts whose pmm-agent cannot elevate: a data member of this cluster (never the PMM
-  // Server node, nor an arbiter, which carries no agent to fix).
-  const blockedHosts = (hosts.data ?? []).filter(
+  // This cluster's data members, never the PMM Server node nor an arbiter, which carries no agent to fix.
+  const members = (hosts.data ?? []).filter(
     (host) =>
       !host.is_pmm_server_node &&
-      hostNeedsElevationFix(host) &&
       host.services.some(
         (service) =>
           service.om_cluster_id === clusterId && !isArbiterService(service)
       )
   );
+  const blockedHosts = members.filter(hostNeedsElevationFix);
+  const usesHelper = members.length > 0 && members.every(helperReady);
 
   // A re-check resumes the blocked check so it re-enters checking and re-measures elevation; one
   // progress state spans the resume and the slow scan it triggers.
@@ -158,7 +173,7 @@ export const FixElevationDialog = ({
   };
 
   const busy = resume.isPending || abandon.isPending;
-  const title = `Fix agent elevation on ${clusterName ?? 'cluster'}`;
+  const title = `${usesHelper ? 'Check agent access' : 'Fix agent elevation'} on ${clusterName ?? 'cluster'}`;
 
   return (
     <Dialog open onClose={dismiss} maxWidth="sm" fullWidth>
@@ -174,8 +189,7 @@ export const FixElevationDialog = ({
 
         {succeeded && (
           <Alert severity="success">
-            Every member&apos;s pmm-agent can become root. Operations can manage{' '}
-            {clusterName ?? 'this cluster'}.
+            {successText(members, clusterName ?? 'this cluster')}
           </Alert>
         )}
 

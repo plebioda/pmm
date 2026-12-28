@@ -51,6 +51,7 @@ import {
 import {
   expectedScanSeconds,
   periodSince,
+  WINDOWED_RUN_LIMIT,
   type OmEstateStatus,
   type OmRunPeriod,
 } from './inventory';
@@ -346,6 +347,8 @@ export function useScanInFlight(): {
 export interface OmLastScan {
   status: OmEstateStatus;
   finishedAt: string | null;
+  /** Whether the history read was full, so an older scan of every node may exist. */
+  truncated?: boolean;
 }
 
 /**
@@ -356,7 +359,10 @@ export interface OmLastScan {
  * been read, `status` says so, because "none has finished" is not yet known.
  */
 export function useLastScanFinishedAt(): OmLastScan {
-  const { data: runs, isError } = useOmInventoryRuns();
+  // Managed clusters are scanned far more often than the estate, so a short page may hold no full scan.
+  const { data: runs, isError } = useOmInventoryRuns({
+    limit: WINDOWED_RUN_LIMIT,
+  });
   if (!runs) {
     return { status: isError ? 'unavailable' : 'pending', finishedAt: null };
   }
@@ -367,7 +373,11 @@ export function useLastScanFinishedAt(): OmLastScan {
       (candidate.status === 'RUN_STATUS_SUCCESS' ||
         candidate.status === 'RUN_STATUS_PARTIAL')
   );
-  return { status: 'ready', finishedAt: run?.end_time ?? null };
+  return {
+    status: 'ready',
+    finishedAt: run?.end_time ?? null,
+    truncated: runs.length >= WINDOWED_RUN_LIMIT,
+  };
 }
 
 /**

@@ -66,6 +66,21 @@ describe('SnapshotBar', () => {
     expect(screen.getByText('Nodes not scanned yet')).toBeInTheDocument();
   });
 
+  it('does not claim the nodes were never scanned when the history read was full', () => {
+    useLastScanFinishedAt.mockReturnValue({
+      status: 'ready',
+      finishedAt: null,
+      truncated: true,
+    });
+
+    render(<SnapshotBar envelope={envelope} />);
+
+    expect(
+      screen.getByText('No recent scan of every node')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Nodes not scanned yet')).not.toBeInTheDocument();
+  });
+
   it('says the scan history is unavailable rather than that nothing was scanned', () => {
     useLastScanFinishedAt.mockReturnValue({
       status: 'unavailable',

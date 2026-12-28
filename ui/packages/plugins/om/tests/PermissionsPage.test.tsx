@@ -329,7 +329,7 @@ describe('PermissionsPage', () => {
       rerender(page());
     };
     regranted([]);
-    expect(screen.getByText('Nothing is granted.')).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is granted now/)).toBeInTheDocument();
     regranted([standing]);
     expect(screen.queryByText('Drop pending')).toBeNull();
     expect(screen.getByRole('button', { name: 'Drop all' })).toBeEnabled();

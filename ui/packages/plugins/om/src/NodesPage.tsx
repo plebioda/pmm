@@ -268,7 +268,7 @@ const BUSY_TITLE = 'Already part of an install in progress.';
 
 /** What Ready means on a node whose Operations helper does the root work. */
 const HELPER_READY_TITLE =
-  'Root actions on this node go through its Operations helper; a host admin grants them. See Permissions.';
+  'The Operations helper is set up on this node. PMM has no root access of its own: a host admin grants what an operation needs. See Permissions.';
 
 /** Why a cluster's Uninstall is disabled: it already has an operation holding it. */
 const CLUSTER_BUSY_TITLE = 'This cluster already has an operation in progress.';
@@ -383,14 +383,16 @@ function failureStatement(failure: ScanFailure): string {
 
 /** Ready, saying on hover when a host admin approves each operation because a helper does the root work. */
 const ReadyChip = ({ row }: { row: OmHostRow }) => {
+  const asks = helperReady(row);
   const chip = (
-    <Chip size="small" color="success" variant="outlined" label="Ready" />
+    <Chip
+      size="small"
+      color="success"
+      variant="outlined"
+      label={asks ? 'Ready, with approval' : 'Ready'}
+    />
   );
-  return helperReady(row) ? (
-    <Tooltip title={HELPER_READY_TITLE}>{chip}</Tooltip>
-  ) : (
-    chip
-  );
+  return asks ? <Tooltip title={HELPER_READY_TITLE}>{chip}</Tooltip> : chip;
 };
 
 const AutomationCell = ({ row, busy }: { row: OmHostRow; busy: boolean }) => {
@@ -1307,7 +1309,10 @@ export const NodesPage = () => {
                           close();
                         }}
                       >
-                        Fix agent elevation {cluster.name}
+                        {helperReady(row.original)
+                          ? 'Check agent access'
+                          : 'Fix agent elevation'}{' '}
+                        {cluster.name}
                       </MenuItem>
                     </Box>
                   </Tooltip>

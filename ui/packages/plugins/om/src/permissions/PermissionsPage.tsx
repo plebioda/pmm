@@ -110,9 +110,10 @@ const CELL: Record<
     title: 'The host admin turned this group off.',
   },
   grantable: {
-    label: 'Not granted',
+    label: 'Needs approval',
     color: 'default',
-    title: 'Nothing is granted; a host admin can grant it.',
+    title:
+      'Nothing is granted now. PMM waits for a host admin when an operation needs this.',
   },
   once: { label: 'Once', color: 'info', title: 'Granted for one operation.' },
   until: {
@@ -318,7 +319,8 @@ const HostDetail = ({
         <Section title="Grants">
           {perms.grants.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
-              Nothing is granted.
+              Nothing is granted now. PMM waits for a host admin when an
+              operation needs root.
             </Typography>
           ) : (
             <>

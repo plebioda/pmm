@@ -730,7 +730,7 @@ describe('NodesPage', () => {
 
       const row = rowFor('node00');
       expect(within(row).getByLabelText(/Operations helper/)).toHaveTextContent(
-        'Ready'
+        'Ready, with approval'
       );
       expect(within(row).queryByText('Needs attention')).toBeNull();
       expand('node00');
@@ -1346,6 +1346,25 @@ describe('NodesPage', () => {
       expect(
         screen.getByRole('menuitem', { name: 'Fix agent elevation rs-a' })
       ).toBeInTheDocument();
+    });
+
+    it('offers a check, not a fix, on a node whose Operations helper is ready', () => {
+      renderPage([
+        host({
+          services: [managedService({ cluster_status: 'managed' })],
+          observed: {
+            'agent.permissions': JSON.stringify({
+              state: 'ready',
+              elevation: 'sudo',
+            }),
+          },
+        }),
+      ]);
+      openRowMenu('node00');
+      expect(
+        screen.getByRole('menuitem', { name: 'Check agent access rs-a' })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Fix agent elevation /)).toBeNull();
     });
 
     it('offers no Fix elevation for a cluster that is only monitored', () => {
