@@ -1280,7 +1280,7 @@ describe('ConfigurePbmDialog', () => {
       planQuery({
         ...PLAN,
         impact: [
-          'Before PBM gets the new configuration, PMM checks that the backup agents on all members share one storage directory and can write in what the others create there, making and removing small files and directories named .pmm-storage-check.* in it.',
+          'Before PBM gets the configuration, PMM checks that the backup agents on all members share one storage directory and can write in what the others create there, making and removing small files and directories named .pmm-storage-check.* in it.',
           ...(PLAN.impact ?? []),
         ],
       })
@@ -1290,7 +1290,7 @@ describe('ConfigurePbmDialog', () => {
       .getAllByText(/./)
       .map((line) => line.textContent);
     expect(lines).toEqual([
-      'Before PBM gets the new configuration, PMM checks that the backup agents on all members share one storage directory and can write in what the others create there, making and removing small files and directories named .pmm-storage-check.* in it.',
+      'Before PBM gets the configuration, PMM checks that the backup agents on all members share one storage directory and can write in what the others create there, making and removing small files and directories named .pmm-storage-check.* in it.',
       'PBM stores the new configuration and then checks the storage from every backup agent.',
       'Backups in the previous storage stay there; PMM lists them again only when that storage is configured again.',
     ]);

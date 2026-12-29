@@ -25,7 +25,7 @@ PBM needs a key to reach an S3 storage. In the backup settings, you can type thi
 
 To type a key, select **Keys typed into PMM** under **Storage keys**. If you don't see this option, your PMM Server doesn't offer typed keys yet: give the hosts their own keys or an instance role.
 
-When you apply the settings, PMM stores the key on every member that holds data and restarts `pbm-agent` there, one member at a time. If you apply the same settings again, members that already use the key are normally not restarted. If the files on a host are no longer as PMM wrote them, PMM stores the key there again and restarts `pbm-agent`. MongoDB isn't restarted, and you don't put any file on a host yourself.
+When you apply the settings, PMM stores the key on every member that holds data and restarts `pbm-agent` there, one member at a time. If you apply the same settings again, members that already use the key are normally not restarted. If the files on a host differ from what PMM would write now, for example after an upgrade of systemd, PMM stores the key there again and restarts `pbm-agent`. MongoDB isn't restarted, and you don't put any file on a host yourself.
 
 PMM doesn't write the key to PBM's configuration, to MongoDB, or to a backup. Administrators of a host, and the operating system user that runs `mongod`, can read it there. With systemd 250 or later, the key is encrypted on disk. With systemd 247 to 249, it is in a file that only root can read, but it is not encrypted.
 

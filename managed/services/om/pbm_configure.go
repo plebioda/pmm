@@ -98,13 +98,14 @@ func (r *pbmRefusalError) GRPCStatus() *status.Status {
 
 // Impact lines the plan of a configure shows.
 const (
-	pbmImpactFsCheck = "Before PBM gets the new configuration, PMM checks that the backup agents on all members share one " +
+	pbmImpactFsCheck = "Before PBM gets the configuration, PMM checks that the backup agents on all members share one " +
 		"storage directory and can write in what the others create there, making and removing small files and directories " +
 		"named .pmm-storage-check.* in it."
-	pbmImpactCheck    = "PBM stores the new configuration and then checks the storage from every backup agent."
-	pbmImpactLocation = "Backups in the previous storage stay there; PMM lists them again only when that storage is configured again."
-	pbmImpactPrefix   = "The storage path of this cluster was fixed at its first backup; the path template and a rename do not change it."
-	pbmImpactKeys     = "PMM stores the keys on each member for pbm-agent and restarts pbm-agent there, one member at a time. They " +
+	pbmImpactCheck     = "PBM stores the new configuration and then checks the storage from every backup agent."
+	pbmImpactCheckOnly = "PMM applies it again, and PBM checks the storage from every backup agent."
+	pbmImpactLocation  = "Backups in the previous storage stay there; PMM lists them again only when that storage is configured again."
+	pbmImpactPrefix    = "The storage path of this cluster was fixed at its first backup; the path template and a rename do not change it."
+	pbmImpactKeys      = "PMM stores the keys on each member for pbm-agent and restarts pbm-agent there, one member at a time. They " +
 		"are not written to PBM's configuration."
 	pbmImpactKeysOnHosts = "PMM stores the keys on %s for pbm-agent and restarts pbm-agent there, one member at a time. They are not " +
 		"written to PBM's configuration."
@@ -997,13 +998,14 @@ func (s *Service) GetBackupConfigurePlan(
 		}
 		hasKey := func(config models.AcceptedBackupConfig) bool { return config.KeyRef == desired.KeyRef }
 		keyKnown = slices.ContainsFunc(unsettled, hasKey) || (backup.Config != nil && hasKey(*backup.Config))
+		changes := pbmConfigChanges(known, possible, desired)
 		resp = &omv1.GetBackupConfigurePlanResponse{
 			OperationId:      op.ID,
 			ClusterId:        params.ClusterID,
 			ConfiguredBefore: backup.Config != nil,
-			Changes:          pbmConfigChanges(known, possible, desired),
+			Changes:          changes,
 			CurrentUnknown:   len(unsettled) > 0,
-			Impact:           pbmConfigureImpact(backup, unsettled, desired, params),
+			Impact:           pbmConfigureImpact(backup, unsettled, desired, params, pbmNothingChanges(changes)),
 			PbmVersion:       params.PbmVersion,
 			Stale:            stale,
 		}
@@ -1118,6 +1120,11 @@ func pbmConfigChanges(
 	return changes
 }
 
+// pbmNothingChanges reports whether a plan lists nothing but storage keys that stay, for which the dialog shows no table.
+func pbmNothingChanges(changes []*omv1.BackupConfigureChange) bool {
+	return !slices.ContainsFunc(changes, func(change *omv1.BackupConfigureChange) bool { return change.SecretState != pbmSecretStateUnchanged })
+}
+
 // pbmSecretState names how a storage key changes between two secret ids.
 func pbmSecretState(was, will string) string {
 	switch {
@@ -1145,6 +1152,7 @@ func pbmLeafJSON(document map[string]any, key string) string {
 // instead, does, one sentence each; what storing a storage key does is left out, as that depends on the members.
 func pbmConfigureImpact(
 	accepted models.AcceptedBackup, unsettled []models.AcceptedBackupConfig, desired models.AcceptedBackupConfig, params pbmParams,
+	nothingChanges bool,
 ) []string {
 	if pbmCleansUpKeys(params) {
 		return []string{pbmImpactKeysCleanedUp}
@@ -1153,10 +1161,13 @@ func pbmConfigureImpact(
 	if pbmLeaf(desired.Document, "storage.type") == storageTypeFilesystem {
 		impact = append(impact, pbmImpactFsCheck)
 	}
-	if pbmAppliesConfig(params) {
-		impact = append(impact, pbmImpactCheck)
-	} else {
+	switch {
+	case !pbmAppliesConfig(params):
 		impact = append(impact, pbmImpactKeysOnly)
+	case nothingChanges:
+		impact = append(impact, pbmImpactCheckOnly)
+	default:
+		impact = append(impact, pbmImpactCheck)
 	}
 	before := slices.Clone(unsettled)
 	if accepted.Config != nil {
