@@ -458,6 +458,27 @@ describe('ReleaseDialog', () => {
     ).toBeInTheDocument();
   });
 
+  it('says what the check waits for and names the hosts from the report', () => {
+    const waiting_detail =
+      'Cannot remove the storage key yet: a member has not answered.';
+    useOmOperation.mockReturnValue({
+      data: operation({ status: 'checking', waiting_detail }),
+    });
+    giveReport({ storage_key: hostKey, unread_hosts: ['b', 'c'] });
+    open();
+    const waiting = screen.getByTestId('om-release-waiting');
+    expect(waiting).toHaveTextContent(waiting_detail);
+    expect(waiting).toHaveTextContent('PMM waits for b, c.');
+    expect(useReleaseReport).toHaveBeenLastCalledWith('op-1', true, 4, true);
+  });
+
+  it('shows only that it prepares while a check has nothing to say', () => {
+    useOmOperation.mockReturnValue({ data: operation({ status: 'checking' }) });
+    open();
+    expect(screen.queryByTestId('om-release-waiting')).toBeNull();
+    expect(useReleaseReport).toHaveBeenLastCalledWith('op-1', false, 4, false);
+  });
+
   it('says why a release failed and who may still hold the key', () => {
     useOmOperation.mockReturnValue({
       data: operation({

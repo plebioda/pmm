@@ -104,6 +104,8 @@ export const ReleaseDialog = ({
   const running =
     status === 'running' || status === 'queued' || status === 'cancelling';
   const failed = status === 'failed';
+  const waitingDetail =
+    status === 'checking' ? operation?.waiting_detail : undefined;
   const terminal =
     status === 'succeeded' ||
     failed ||
@@ -117,8 +119,9 @@ export const ReleaseDialog = ({
     refetch: refetchReport,
   } = useReleaseReport(
     operationId,
-    awaiting || status === 'succeeded' || failed,
-    operation?.version
+    awaiting || status === 'succeeded' || failed || Boolean(waitingDetail),
+    operation?.version,
+    Boolean(waitingDetail)
   );
   const storageKey = plan.data?.storage_key ?? report?.storage_key;
   const choosing = !operationId && Boolean(storageKey) && !trigger.isPending;
@@ -279,6 +282,17 @@ export const ReleaseDialog = ({
               <CircularProgress aria-label="Preparing the release" />
             </Stack>
           )}
+
+        {waitingDetail && (
+          <Alert severity="warning" data-testid="om-release-waiting">
+            {waitingDetail}
+            {Boolean(report?.unread_hosts?.length) && (
+              <Typography variant="body2" sx={{ mt: 1 }}>
+                PMM waits for {report?.unread_hosts?.join(', ')}.
+              </Typography>
+            )}
+          </Alert>
+        )}
 
         {awaiting && (
           <Stack spacing={1.5}>
