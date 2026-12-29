@@ -70,7 +70,7 @@ To choose the policy from the cluster:
     - A policy under **Set on this cluster**: the cluster keeps it, whatever its project or the global setting has
     - **No scheduled backups**: PMM takes no scheduled backups of the cluster, even when its project or the global setting has a policy
 
-**Policy** then shows the cluster's policy, where it comes from, and when its next backup is due. You can also choose the policy in **Backups** → **Backup schedule**, which shows each rule and when its next backup is due.
+**Policy** then shows the cluster's policy, where it comes from, and when its next backup is due. You can also choose the policy in **⋮** → **Backups** → **Backup schedule**, which shows each rule and when its next backup is due.
 
 A policy takes no backup for a time that passed before you chose it. The same applies after a pause ends, and after a rule changes its schedule or is switched on again.
 
@@ -138,7 +138,7 @@ When a policy begins to apply to a cluster, the cluster can have backups that th
 To allow the deletion:
 {.power-number}
 
-1. In the cluster's **Backup** section, click **Backups**. An icon in the **Warnings** column marks the backups that wait.
+1. In the cluster's **Backup** section, click **⋮**, then **Backups**. An icon in the **Warnings** column marks the backups that wait.
 2. Click **Backup schedule**, then **Allow deletion**.
 3. Check how many backups PMM deletes now, how many it keeps for up to an hour because they were just checked for a restore, how many after the next good backup, and when the oldest and the newest of them were taken. Then click **Allow deletion of** with the number of backups. To delete nothing, click **Keep them**.
 

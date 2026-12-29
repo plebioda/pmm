@@ -296,7 +296,7 @@ The section shows:
 - **Storage**: where backups go, and whether PITR is running
 - **Last backup**: the newest backup, and how many backups are in the storage
 - **Policy**: the backup policy that the cluster follows, with a link to the **Backup policies** page, where the policy is set, and when the next scheduled backup is due
-- **Recent backups**: the five newest backups, with their type, status and size
+- **Recent backups**: the five newest backups, with their type, status, size, and what took them: a rule of a backup policy, **On demand**, or **Found in storage**
 
 If PBM runs on the cluster but PMM didn't install it, the section says so and offers no backup actions. PMM backs up only the clusters where it installed PBM.
 
@@ -304,9 +304,9 @@ In the **Backup** section, you can:
 
 - Click **Install PBM** or **Back up now**, whichever applies to the cluster
 - Click **Configure PBM** when PBM doesn't have the cluster's backup settings yet, or when a member lacks the storage key
-- Click **Backups** to list the cluster's backups, and to restore or delete one
+- Click **Restore** next to a recent backup to restore it
 - Click **Change** in **Policy** to choose the cluster's backup policy
-- Click the **Backup settings** icon to turn backups of the cluster on or off and to choose its storage
+- Click **⋮**, then **Backups** to list all of the cluster's backups, **Show last restore** to see how the last restore ended, or **Backup settings** to turn backups of the cluster on or off and to choose its storage
 - Click **⋮** to uninstall PBM, or to configure PBM when it already has the settings, which makes PBM read the storage again
 
 For the steps, see [Back up managed MongoDB clusters](mongodb-operations-backup.md), [Schedule backups of managed MongoDB clusters](mongodb-operations-backup-schedules.md), and [Restore managed MongoDB clusters](mongodb-operations-restore.md).

@@ -98,7 +98,7 @@ PMM takes a full logical backup while the cluster keeps serving. To take one:
 {.power-number}
 
 1. Go to **MongoDB > Operations > Fleet**, select the **Clusters** tab, and click the badge in the cluster's **Backup** column. The cluster's page opens at its **Backup** section.
-2. Click **Backups**, then **Back up now**. If the button is disabled, the dialog shows why.
+2. Click **Back up now**. If the button is disabled, hover over it to see why.
 3. Check the storage and how many backup agents are ready. If the cluster has a backup policy, choose the rule that keeps the backup in **Keep the backup by**, or **No rule** to keep it until you delete it. Then click **Back up now** again.
 4. Follow the steps in the dialog. You can close it at any time, and PMM goes on watching the backup. To open the dialog again, click **Show backup** at the top of the cluster's list of backups.
 
@@ -111,7 +111,7 @@ When the backup ends, the dialog says that it is done, and the list shows its si
 
 ## Check the list of backups
 
-To see a cluster's backups, click **Backups** in its **Backup** section. The list includes the backups that PMM took and the ones that it found in the cluster's storage, for example backups taken with the `pbm` command. The **Taken by** column shows **PMM**, **PMM, on schedule**, or **Found in storage**, with the rule that keeps the backup. The **Restore point** column shows the time that a restore of the backup brings the data back to.
+To see a cluster's backups, click **⋮**, then **Backups** in its **Backup** section. The list includes the backups that PMM took and the ones that it found in the cluster's storage, for example backups taken with the `pbm` command. The **Taken by** column shows **PMM**, **PMM, on schedule**, or **Found in storage**, with the rule that keeps the backup. The **Restore point** column shows the time that a restore of the backup brings the data back to. The section's **Recent backups** lists the five newest backups, with the rule and policy that took each scheduled one.
 
 The **Status** column shows one of the following states:
 
@@ -140,7 +140,7 @@ PMM keeps a backup until you delete it, unless a rule of a backup policy keeps i
 To delete a backup:
 {.power-number}
 
-1. In the cluster's **Backup** section, click **Backups**.
+1. In the cluster's **Backup** section, click **⋮**, then **Backups**.
 2. Open the actions menu in the backup's row and click **Delete backup**. If the action is disabled, hover over it to see why.
 3. Check the backup's name, its size, and who took it. If PMM didn't take the backup, delete it only if you know whose it is, because it may belong to another cluster.
 4. Click **Delete backup**. When PBM no longer lists the backup, it also leaves the list in PMM.

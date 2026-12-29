@@ -20,7 +20,9 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
 import Link from '@mui/material/Link';
+import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
@@ -29,7 +31,10 @@ import { useAuth } from '@pmm-extensions/api';
 import { formatTimestamp } from '@pmm-extensions/framework';
 import { useClusterBackups } from '../../../backupHooks';
 import { policyPath } from '../../../backupPolicies';
-import { useBackupSchedule } from '../../../backupPolicyHooks';
+import {
+  useBackupPolicies,
+  useBackupSchedule,
+} from '../../../backupPolicyHooks';
 import {
   nextScheduledRule,
   SCHEDULE_STATE_TEXT,
@@ -46,18 +51,25 @@ import {
   BACKUP_STATUS_COLOR,
   BACKUP_STATUS_LABEL,
   backupAgents,
+  isFailedRestore,
+  openPbmOperation,
+  openRestoreOf,
+  restoreRefusal,
   storageText,
 } from '../../../backups';
+import { AllowWritesDialog } from '../../../components/AllowWritesDialog';
 import { BackupBadge } from '../../../components/BackupBadge';
 import { ScheduleChips } from '../../../components/BackupScheduleDialog';
+import { BackupsDialog } from '../../../components/BackupsDialog';
+import { BackupSettingsDialog } from '../../../components/BackupSettingsDialog';
 import {
-  BackupsButton,
-  BackupsDialog,
-} from '../../../components/BackupsDialog';
-import { BackupSettingsButton } from '../../../components/BackupSettingsDialog';
-import { ClusterRestoreChips } from '../../../components/ClusterRestoreState';
+  ClusterRestoreChips,
+  ClusterRestoreNotices,
+} from '../../../components/ClusterRestoreState';
+import { MarkRepairedDialog } from '../../../components/MarkRepairedDialog';
 import {
   BUSY_TITLE,
+  LAST_RESTORE,
   PbmActionDialog,
   pbmActionsBusy,
   pbmActionsOf,
@@ -68,6 +80,7 @@ import {
   hasSettingsToApply,
   PbmAtRestIcon,
 } from '../../../components/PbmNotices';
+import { RestoreDialog } from '../../../components/RestoreDialog';
 import { useRowDialog } from '../../../components/RowDialogHost';
 import {
   GatedMenuItem,
@@ -83,8 +96,15 @@ import {
   unencryptedPbmMembers,
   useClusterPbmSummaries,
 } from '../../../pbmHooks';
+import { useRestore } from '../../../restoreHooks';
+import { partlyRestoredOf } from '../../../restores';
 import { useOmAdminSettings, useOmSettings } from '../../../settingsHooks';
-import type { OmClusterRow, OmPbmSummary } from '../../../types';
+import type {
+  OmBackup,
+  OmBackupPolicy,
+  OmClusterRow,
+  OmPbmSummary,
+} from '../../../types';
 import { useOmBase } from '../../../useOmBase';
 import { Messages } from '../../ClusterDetails.messages';
 import { SectionHeader } from '../section-header';
@@ -263,11 +283,103 @@ const ScheduleFact = ({
 };
 
 /** The cluster's newest backups; the full list, with restore and delete, is behind the Backups button. */
-const RecentBackups = ({ clusterId }: { clusterId: string }) => {
+/** What took a backup: the rule and policy of a scheduled one, else on demand or found in storage. */
+const BackupOrigin = ({
+  backup,
+  policies,
+}: {
+  backup: OmBackup;
+  policies: OmBackupPolicy[] | undefined;
+}) => {
+  const base = useOmBase();
+  switch (backup.origin) {
+    case 'BACKUP_ORIGIN_ON_DEMAND':
+      return <>{copy.onDemand}</>;
+    case 'BACKUP_ORIGIN_FOUND':
+      return <>{copy.found}</>;
+    case 'BACKUP_ORIGIN_SCHEDULED': {
+      const policy = policies?.find((candidate) =>
+        candidate.rules?.some((rule) => rule.rule_id === backup.rule_id)
+      );
+      if (!backup.rule_name) {
+        return <>{copy.scheduled}</>;
+      }
+      return policy ? (
+        <>
+          {copy.ruleOfPolicy(backup.rule_name)}
+          <Link
+            component={RouterLink}
+            to={policyPath(base, policy.name)}
+            aria-label={copy.openPolicy(policy.name)}
+          >
+            {policy.name}
+          </Link>
+        </>
+      ) : (
+        <>{copy.rule(backup.rule_name)}</>
+      );
+    }
+    default:
+      return null;
+  }
+};
+
+/** Why a backup of the cluster cannot be restored now, as the Backups dialog judges it; empty when it can. */
+const useRestoreRefusal = (summary: OmPbmSummary) => {
+  const clusterId = summary.cluster_id;
+  const settings = useOmSettings({ cluster_id: clusterId });
+  const operations = useOmOperations();
+  const openRestore = openRestoreOf(operations.data, clusterId);
+  const { restore: failedRestore } = useRestore(
+    openRestore && isFailedRestore(openRestore) ? openRestore.id : null,
+    openRestore,
+    'list'
+  );
+  return (backup: OmBackup) =>
+    restoreRefusal(backup, {
+      summary,
+      settings: settings.data,
+      operations: operations.data,
+      clusterId,
+      failedRestore,
+    });
+};
+
+const RecentBackups = ({
+  summary,
+  clusterName,
+}: {
+  summary: OmPbmSummary;
+  clusterName: string | null;
+}) => {
+  const clusterId = summary.cluster_id;
+  const { canMutate } = useAuth();
+  const dialog = useRowDialog();
+  const policies = useBackupPolicies();
+  const refusalOf = useRestoreRefusal(summary);
   const { data, isPending, isError } = useClusterBackups(
     clusterId,
     RECENT_PAGE
   );
+  const restore = (backup: OmBackup) =>
+    dialog.open(
+      <RestoreDialog
+        clusterId={clusterId}
+        clusterName={clusterName}
+        backup={backup}
+        onChooseBackup={() =>
+          dialog.open(
+            <BackupsDialog
+              clusterId={clusterId}
+              clusterName={clusterName}
+              choosing
+              onClose={dialog.close}
+            />
+          )
+        }
+        onClose={dialog.close}
+      />
+    );
   const backups = data?.backups ?? [];
   let body: ReactNode;
   if (isPending) {
@@ -305,9 +417,30 @@ const RecentBackups = ({ clusterId }: { clusterId: string }) => {
               label={BACKUP_STATUS_LABEL[backup.status]}
               color={BACKUP_STATUS_COLOR[backup.status]}
             />
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ minWidth: 64 }}
+            >
               {formatBytes(backup.size_bytes)}
             </Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ minWidth: 260 }}
+              data-testid="om-backup-origin"
+            >
+              <BackupOrigin backup={backup} policies={policies.data} />
+            </Typography>
+            {canMutate && (
+              <ActionButton
+                label={copy.restore}
+                ariaLabel={copy.restoreBackup(backup.name)}
+                primary={false}
+                refusal={refusalOf(backup)}
+                onClick={() => restore(backup)}
+              />
+            )}
           </Stack>
         ))}
       </Stack>
@@ -326,11 +459,13 @@ const RecentBackups = ({ clusterId }: { clusterId: string }) => {
 /** An offered action as a button, with why it is disabled beside it. */
 const ActionButton = ({
   label,
+  ariaLabel,
   refusal,
   primary,
   onClick,
 }: {
   label: string;
+  ariaLabel?: string;
   refusal: string;
   primary: boolean;
   onClick: () => void;
@@ -339,6 +474,7 @@ const ActionButton = ({
     <Box component="span">
       <Button
         size="small"
+        aria-label={ariaLabel}
         variant={primary ? 'contained' : 'outlined'}
         disabled={refusal !== ''}
         onClick={onClick}
@@ -364,7 +500,7 @@ const BackUpNowButton = ({
   return <ActionButton {...rest} refusal={busy ? BUSY_TITLE : refusal} />;
 };
 
-/** The cluster's backup actions as buttons, the rarer ones behind a menu, then its backups and settings. */
+/** The cluster's pressing backup actions as buttons; its backups, last restore, settings and rarer actions in a menu. */
 const BackupActions = ({
   summary,
   clusterName,
@@ -401,12 +537,18 @@ const BackupActions = ({
     );
   const toApply = hasSettingsToApply(summary.configure);
   // With nothing to apply, Configure PBM only has PBM read the storage again, so it waits in the menu.
-  const tucked = offered.filter(
+  const rare = offered.filter(
     (item) =>
-      item.action === 'uninstall' ||
-      (item.action === 'configure' && !item.reopen && !toApply)
+      !item.reopen &&
+      (item.action === 'uninstall' || (item.action === 'configure' && !toApply))
   );
-  const inline = offered.filter((item) => !tucked.includes(item));
+  const lastRestore = offered.find(
+    (item) => item.reopen && item.label === LAST_RESTORE
+  );
+  const inline = offered.filter(
+    (item) => !rare.includes(item) && item !== lastRestore
+  );
+  const count = summary.read_at ? ` (${summary.backup_count})` : '';
   return (
     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
       {inline.map((item, index) => {
@@ -430,29 +572,99 @@ const BackupActions = ({
           />
         );
       })}
-      <BackupsButton summary={summary} clusterName={clusterName} />
-      <BackupSettingsButton
-        clusterId={summary.cluster_id}
-        clusterName={clusterName}
-      />
-      {tucked.length > 0 && (
-        <RowOverflowMenu label={copy.more}>
-          {(close) =>
-            tucked.map((item) => (
-              <GatedMenuItem
-                key={item.label}
-                label={item.label}
-                refusal={busy ? BUSY_TITLE : ''}
-                onClick={() => {
-                  open(item);
-                  close();
-                }}
-              />
-            ))
-          }
-        </RowOverflowMenu>
-      )}
+      <RowOverflowMenu label={copy.more}>
+        {(close) => [
+          <MenuItem
+            key="backups"
+            onClick={() => {
+              dialog.open(
+                <BackupsDialog
+                  clusterId={summary.cluster_id}
+                  clusterName={clusterName}
+                  onClose={dialog.close}
+                />
+              );
+              close();
+            }}
+          >
+            {copy.backups(count)}
+          </MenuItem>,
+          lastRestore && (
+            <MenuItem
+              key="last-restore"
+              onClick={() => {
+                open(lastRestore);
+                close();
+              }}
+            >
+              {lastRestore.label}
+            </MenuItem>
+          ),
+          <MenuItem
+            key="settings"
+            onClick={() => {
+              dialog.open(
+                <BackupSettingsDialog
+                  clusterId={summary.cluster_id}
+                  clusterName={clusterName}
+                  onClose={dialog.close}
+                />
+              );
+              close();
+            }}
+          >
+            {copy.settings}
+          </MenuItem>,
+          rare.length > 0 && <Divider key="divider" />,
+          ...rare.map((item) => (
+            <GatedMenuItem
+              key={item.label}
+              label={item.label}
+              refusal={busy ? BUSY_TITLE : ''}
+              onClick={() => {
+                open(item);
+                close();
+              }}
+            />
+          )),
+        ]}
+      </RowOverflowMenu>
     </Stack>
+  );
+};
+
+/** What a restore left on the cluster, with the way out of it, outside the menu, as applications may be down. */
+const RestoreNotices = ({
+  summary,
+  clusterName,
+}: {
+  summary: OmPbmSummary;
+  clusterName: string | null;
+}) => {
+  const operations = useOmOperations();
+  const dialog = useRowDialog();
+  const clusterId = summary.cluster_id;
+  const target = { clusterId, clusterName, onClose: dialog.close };
+  const allowWrites = () => dialog.open(<AllowWritesDialog {...target} />);
+  return (
+    <ClusterRestoreNotices
+      summary={summary}
+      open={openPbmOperation(operations.data, clusterId)}
+      openRestore={openRestoreOf(operations.data, clusterId)}
+      onRestore={() => dialog.open(<BackupsDialog {...target} choosing />)}
+      onMarkRepaired={() =>
+        dialog.open(
+          <MarkRepairedDialog
+            {...target}
+            phrase={summary.mark_repaired_phrase ?? ''}
+            writesBlocked={!!summary.writes_blocked_since}
+            mayStillRun={partlyRestoredOf(summary) === 'maybe'}
+            onAllowWrites={allowWrites}
+          />
+        )
+      }
+      onAllowWrites={allowWrites}
+    />
   );
 };
 
@@ -472,6 +684,7 @@ const BackupPanel = ({
         schedule={summary.schedule}
       />
     </Stack>
+    <RestoreNotices summary={summary} clusterName={clusterName} />
     <Box
       sx={{
         display: 'grid',
@@ -496,7 +709,7 @@ const BackupPanel = ({
         {copy.external}
       </Alert>
     )}
-    <RecentBackups clusterId={summary.cluster_id} />
+    <RecentBackups summary={summary} clusterName={clusterName} />
   </Stack>
 );
 

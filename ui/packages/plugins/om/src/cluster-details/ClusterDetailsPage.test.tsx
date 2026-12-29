@@ -74,9 +74,50 @@ vi.mock('../inventoryHooks', () => ({
   useOmInventoryRuns: () => ({ data: [] }),
   useOmInventoryServices,
 }));
+const { operations } = vi.hoisted(() => ({
+  operations: { current: [] as unknown[] },
+}));
+
 vi.mock('../operationHooks', async (importActual) => ({
   ...(await importActual<typeof import('../operationHooks')>()),
-  useOmOperations: () => ({ data: [] }),
+  useOmOperations: () => ({ data: operations.current }),
+}));
+
+vi.mock('../restoreHooks', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useRestore: () => ({ restore: undefined }),
+}));
+
+// The card's menu and recent backups open these; their own tests cover them.
+const namedDialog = (name: string) => () => (
+  <div role="dialog" aria-label={name} />
+);
+vi.mock('../components/BackupsDialog', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  BackupsDialog: ({ clusterName }: { clusterName: string | null }) =>
+    namedDialog(`Backups of ${clusterName}`)(),
+}));
+vi.mock('../components/BackupSettingsDialog', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  BackupSettingsDialog: ({ clusterName }: { clusterName: string | null }) =>
+    namedDialog(`Backup settings of ${clusterName}`)(),
+}));
+vi.mock('../components/AllowWritesDialog', () => ({
+  AllowWritesDialog: ({ clusterName }: { clusterName: string | null }) =>
+    namedDialog(`Allow writes on ${clusterName}`)(),
+}));
+vi.mock('../components/MarkRepairedDialog', () => ({
+  MarkRepairedDialog: ({ clusterName }: { clusterName: string | null }) =>
+    namedDialog(`Mark ${clusterName} as repaired`)(),
+}));
+vi.mock('../components/RestoreDialog', () => ({
+  RestoreDialog: ({
+    clusterName,
+    backup,
+  }: {
+    clusterName: string | null;
+    backup?: { name: string } | null;
+  }) => namedDialog(`Restore ${backup?.name ?? 'last'} on ${clusterName}`)(),
 }));
 
 const { pbmSummaries, pbmFailed } = vi.hoisted(() => ({
@@ -102,8 +143,9 @@ vi.mock('../backupHooks', async (importOriginal) => ({
   useClusterBackups,
 }));
 
-const { backupSchedule } = vi.hoisted(() => ({
+const { backupSchedule, backupPolicies } = vi.hoisted(() => ({
   backupSchedule: { current: undefined as unknown },
+  backupPolicies: { current: undefined as unknown },
 }));
 
 // The policy choice writes through its own hooks; its tests are in ClusterPolicyChoice.test.tsx.
@@ -114,6 +156,7 @@ vi.mock('./components/cluster-backup/ClusterPolicyChoice', () => ({
 vi.mock('../backupPolicyHooks', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useBackupSchedule: () => ({ data: backupSchedule.current, isError: false }),
+  useBackupPolicies: () => ({ data: backupPolicies.current }),
 }));
 
 const { viewerSettings, adminSettings } = vi.hoisted(() => ({
@@ -295,6 +338,8 @@ describe('ClusterDetailsPage', () => {
     pbmFailed.current = false;
     clusterBackups.current = [];
     backupSchedule.current = undefined;
+    backupPolicies.current = undefined;
+    operations.current = [];
     viewerSettings.current = undefined;
     adminSettings.current = undefined;
     useClusterBackups.mockImplementation(() => ({
@@ -1073,23 +1118,65 @@ describe('ClusterDetailsPage', () => {
       expect(section()).not.toHaveTextContent('bucket pbm');
     });
 
-    it('offers its backup actions as buttons and the rarer ones behind a menu', () => {
+    const menuItems = () => {
+      fireEvent.click(button('More backup actions'));
+      return screen.getAllByRole('menuitem').map((item) => item.textContent);
+    };
+
+    it('offers its pressing backup action as a button and the rest in a menu', () => {
       managed();
       pbmSummaries.current = [summary];
       renderPage('rs-id');
 
       // The settings are still being read, so Back up now waits for them.
       expect(button('Back up now')).toBeDisabled();
-      expect(button('Backups of reporting (2)')).toBeInTheDocument();
-      for (const name of ['Configure PBM', 'Uninstall PBM']) {
+      for (const name of [/^Backups/, /^Backup settings/, /PBM$/]) {
         expect(within(section()).queryByRole('button', { name })).toBeNull();
       }
 
       // PBM has the settings, so configuring it again only reads the storage anew.
-      fireEvent.click(button('More backup actions'));
+      expect(menuItems()).toEqual([
+        'Backups (2)',
+        'Backup settings',
+        'Configure PBM',
+        'Uninstall PBM',
+      ]);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Backups (2)' }));
       expect(
-        screen.getAllByRole('menuitem').map((item) => item.textContent)
-      ).toEqual(['Configure PBM', 'Uninstall PBM']);
+        screen.getByRole('dialog', { name: 'Backups of reporting' })
+      ).toBeInTheDocument();
+    });
+
+    it('puts the last restore in the menu', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      operations.current = [
+        {
+          id: 'op-r',
+          kind: 'restore.run',
+          cluster_id: 'c-rs',
+          status: 'succeeded',
+          started_at: '2026-12-29T09:00:00Z',
+        },
+      ];
+      renderPage('rs-id');
+
+      expect(
+        within(section()).queryByRole('button', { name: /restore/ })
+      ).toBeNull();
+      expect(menuItems()).toEqual([
+        'Backups (2)',
+        'Show last restore',
+        'Backup settings',
+        'Configure PBM',
+        'Uninstall PBM',
+      ]);
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Show last restore' })
+      );
+      expect(
+        screen.getByRole('dialog', { name: 'Restore last on reporting' })
+      ).toBeInTheDocument();
     });
 
     it.each([
@@ -1111,22 +1198,32 @@ describe('ClusterDetailsPage', () => {
       renderPage('rs-id');
 
       expect(button('Configure PBM')).toBeEnabled();
-      fireEvent.click(button('More backup actions'));
-      expect(
-        screen.getAllByRole('menuitem').map((item) => item.textContent)
-      ).toEqual(['Uninstall PBM']);
+      expect(menuItems()).toEqual([
+        'Backups (2)',
+        'Backup settings',
+        'Uninstall PBM',
+      ]);
     });
 
     it.each([
       ['an admin', () => {}],
       ['a viewer', asReadOnlyReader],
-    ])('offers %s the backup settings', (_who, as) => {
+    ])('offers %s the backups and the backup settings', (_who, as) => {
       as();
       managed();
       pbmSummaries.current = [summary];
       renderPage('rs-id');
 
-      expect(button('Backup settings for reporting')).toBeInTheDocument();
+      expect(menuItems().slice(0, 2)).toEqual([
+        'Backups (2)',
+        'Backup settings',
+      ]);
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Backup settings' })
+      );
+      expect(
+        screen.getByRole('dialog', { name: 'Backup settings of reporting' })
+      ).toBeInTheDocument();
     });
 
     it('warns where PBM’s password cannot be encrypted at rest', () => {
@@ -1238,6 +1335,134 @@ describe('ClusterDetailsPage', () => {
         pageIndex: 0,
         pageSize: 5,
       });
+    });
+
+    it('says what took each recent backup, and restores one', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      backupPolicies.current = [
+        {
+          policy_id: 'p-1',
+          name: 'Nightly',
+          rules: [{ rule_id: 'r-1', name: 'daily' }],
+        },
+      ];
+      const backup = {
+        status: 'BACKUP_STATUS_DONE',
+        type: 'logical',
+        started_at: '2026-12-29T09:00:00Z',
+      };
+      clusterBackups.current = [
+        {
+          ...backup,
+          backup_id: 'b1',
+          name: '2026-12-29T09:00:00Z',
+          origin: 'BACKUP_ORIGIN_SCHEDULED',
+          rule_id: 'r-1',
+          rule_name: 'daily',
+        },
+        {
+          ...backup,
+          backup_id: 'b2',
+          name: '2026-12-28T09:00:00Z',
+          origin: 'BACKUP_ORIGIN_ON_DEMAND',
+        },
+        {
+          ...backup,
+          backup_id: 'b3',
+          name: '2026-12-27T09:00:00Z',
+          origin: 'BACKUP_ORIGIN_FOUND',
+          status: 'BACKUP_STATUS_FAILED',
+        },
+      ];
+      renderPage('rs-id');
+
+      expect(
+        within(section())
+          .getAllByTestId('om-backup-origin')
+          .map((origin) => origin.textContent)
+      ).toEqual([
+        'Rule daily of policy Nightly',
+        'On demand',
+        'Found in storage',
+      ]);
+      expect(
+        within(section()).getByRole('link', {
+          name: 'Open the backup policy Nightly on the Backup policies page',
+        })
+      ).toHaveAttribute(
+        'href',
+        '/operations/backup-policies?policies.f.name=Nightly'
+      );
+      expect(button('Restore backup 2026-12-27T09:00:00Z')).toBeDisabled();
+
+      fireEvent.click(button('Restore backup 2026-12-29T09:00:00Z'));
+      expect(
+        screen.getByRole('dialog', {
+          name: 'Restore 2026-12-29T09:00:00Z on reporting',
+        })
+      ).toBeInTheDocument();
+    });
+
+    it('offers a reader no restore of a recent backup', () => {
+      asReadOnlyReader();
+      managed();
+      pbmSummaries.current = [summary];
+      clusterBackups.current = [
+        {
+          backup_id: 'b1',
+          name: '2026-12-29T09:00:00Z',
+          status: 'BACKUP_STATUS_DONE',
+          type: 'logical',
+          origin: 'BACKUP_ORIGIN_ON_DEMAND',
+        },
+      ];
+      renderPage('rs-id');
+
+      expect(
+        within(section()).getByTestId('om-backup-origin')
+      ).toHaveTextContent('On demand');
+      expect(
+        within(section()).queryByRole('button', { name: /^Restore backup/ })
+      ).toBeNull();
+    });
+
+    it('shows a write block after a restore on the card, with the way to lift it', () => {
+      managed();
+      pbmSummaries.current = [
+        { ...summary, writes_blocked_since: '2026-12-29T09:00:00Z' },
+      ];
+      renderPage('rs-id');
+
+      expect(
+        within(section()).getByTestId('om-writes-blocked-notice')
+      ).toBeVisible();
+      fireEvent.click(button('Allow writes'));
+      expect(
+        screen.getByRole('dialog', { name: 'Allow writes on reporting' })
+      ).toBeInTheDocument();
+    });
+
+    it('warns on the card of a partly restored cluster, with the ways out', () => {
+      managed();
+      pbmSummaries.current = [
+        {
+          ...summary,
+          partly_restored_since: '2026-12-29T09:00:00Z',
+          mark_repaired_phrase: 'repair reporting',
+        },
+      ];
+      renderPage('rs-id');
+
+      expect(section()).toHaveTextContent('do not use this cluster');
+      fireEvent.click(button('Restore a backup'));
+      expect(
+        screen.getByRole('dialog', { name: 'Backups of reporting' })
+      ).toBeInTheDocument();
+      fireEvent.click(button('Mark as repaired'));
+      expect(
+        screen.getByRole('dialog', { name: 'Mark reporting as repaired' })
+      ).toBeInTheDocument();
     });
 
     it('says when the cluster has no backups yet', () => {
