@@ -15621,7 +15621,7 @@ type Operation struct {
 	FailureReason *string `protobuf:"bytes,23,opt,name=failure_reason,json=failureReason,proto3,oneof" json:"failure_reason,omitempty"`
 	// The operation that replaced this abandoned one; unset otherwise.
 	SupersededBy *string `protobuf:"bytes,24,opt,name=superseded_by,json=supersededBy,proto3,oneof" json:"superseded_by,omitempty"`
-	// The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.
+	// What an unfinished operation waits for; only GetOperation sets it.
 	WaitingDetail *string `protobuf:"bytes,25,opt,name=waiting_detail,json=waitingDetail,proto3,oneof" json:"waiting_detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

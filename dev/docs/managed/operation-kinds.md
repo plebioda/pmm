@@ -256,7 +256,9 @@ writing the cluster's settings. The trigger seals the proposed change (keys sent
 in a `pending` secret the operation holds) and the configuration it gives: the rendered
 document, which never holds a storage key, the id of the typed key the members get
 (`key_ref`), its version and its observable digest. The plan (`GetBackupConfigurePlan`) is
-computed when read and shows key states, never key values.
+computed when read and shows key states, never key values. When the key is the one PMM applied
+before, its `impact` names the hosts that get it again, by the last scan and PMM's records, and
+those where only the step can tell; with the key in place everywhere it says nothing of keys.
 
 Storage keys typed in PMM are not offered yet: the settings refuse them unless
 `PMM_DEV_OM_BACKUP_TYPED_KEYS` is set, which is for development only. What follows about them
@@ -317,12 +319,16 @@ describes the code behind it.
   one that still works with the replaced key. The refresh keeps those hosts on its step. It fails with
   `agents_not_ok`, naming them, when its 10 minutes end. Once the agent runs again, or the member has
   left the replica set and `pbm status`, a resume scans afresh and succeeds.
-- **What it waits for**: `GetOperation` returns `waiting_detail`, a text that names hosts: while
-  `checking`, for every kind in `pbmAgentKinds`, the members no check scan has read, by the rule of
-  `members_unread` below; while a configure's refresh waits, the hosts of `agents_not_ok`. A release
-  whose check takes longer than a minute says that a member has not answered, or that PMM cannot plan
-  it yet (`Replan` fails). It names no host, as the text speaks of a storage key; an administrator
-  reads the hosts as `unread_hosts` in the release report.
+- **What it waits for**: `GetOperation` returns `waiting_detail`: while `checking`, for every kind in
+  `pbmAgentKinds`, the text of `members_unread` below; while a configure's refresh waits, the hosts of
+  `agents_not_ok`. A release whose check takes longer than a minute says that no data-bearing member
+  has answered, that one that holds the storage key has not, that the scans cannot be read, or that
+  PMM still works out the steps. It names no host, as the text speaks of a storage key; an
+  administrator reads the holders that have not answered as `unread_hosts` in the release report,
+  once any member of the cluster has answered, or when there is only one holder. Nothing is read from
+  PMM Extensions during a check's first minute. When a read fails, the last text and the last
+  `unread_hosts` stand for 30 seconds. A check that runs out of time (`operation_timed_out`) stores what
+  it last waited for, a release's without a host, and `error_detail` says it.
 - **The storage key on the members** (`pbm_storage_key`): a typed key reaches PBM through
   pbm-agent's environment on each member, never through PBM's configuration. The trigger seals
   what the operation does (`planStorageKeys`):
@@ -537,8 +543,8 @@ describes the code behind it.
 
   | State | Reasons |
   |-------|---------|
-  | `checking` | `members_unread`: members with no check reading since the check began, resumed or returned to `checking`, within 5 min, once a check scan begun since has ended; with none read for 1 min, those members whether or not a scan ended |
-  | `applying` | `agents_not_ok`: hosts whose backup agents were not ok in the refresh's last read, once it has waited 1 min |
+  | `checking` | `members_unread`, from 1 min after the check began, resumed or returned to `checking`: members with no check reading since then and within 5 min; while none of several members has a reading since, which a scan that read nobody leaves too, only that no data-bearing member has answered; the only member is named |
+  | `applying` | `agents_not_ok`: hosts whose backup agents were not ok in the last read PBM answered, once it has waited 1 min |
   | `applied` | `members_unread`: members the configure could not read and no scan has read since; `storage_key_missing`, `storage_key_not_running` |
   | `pending_apply` | `config_unknown`: a configure since the last succeeded one may have reached PBM and never succeeded, with other settings than the applied ones; `storage_change_unfinished`; `storage_key_replaced`: the applied key is not in PMM any more |
   | `cannot_apply` | `storage_not_set`, `credentials_not_set`, `typed_keys_closed`, `not_managed`, `storage_invalid`, `not_renderable`, `storage_path_shared` |
@@ -1403,7 +1409,8 @@ evidence, or any history API response. Convert a host/Extensions error to a stab
 allowlisted structured fields at ingress, and apply the same at every sink, in logs and in
 telemetry. `GetOperation`'s report is **redacted for viewers** (admin sees detail). An
 operation's `error_detail` is pmm-managed's own text for the code its failed step stored,
-or for the refresh step a backup-agent operation timed out in, naming at most member
+for what a check that ran out of time last waited for, or for the refresh step a backup-agent
+operation timed out in, naming at most member
 hosts, a backup agent's host:port or agent counts, and no text from PMM Extensions reaches
 it; the member's host is its own field, `error_member_host`.
 

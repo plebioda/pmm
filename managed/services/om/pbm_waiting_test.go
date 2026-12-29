@@ -46,13 +46,19 @@ func TestGetOperationNamesTheHostsItWaitsFor(t *testing.T) {
 			}
 			_, err := db.Exec("UPDATE om_operations SET status = 'checking', created_at = now() - interval '1 minute' WHERE id = $1", run.op.ID)
 			require.NoError(t, err)
-			run.reader.at[run.memberIDs[0]] = time.Now()
 			assert.Nil(t, waiting(), "nothing without a reader of the scans")
 			svc.pbmFactReader = run.reader
+			require.NotNil(t, waiting())
+			assert.Equal(t, "No data-bearing member has answered PMM's check yet. If this lasts more than a few minutes, check that their pmm-agents are connected.",
+				*waiting(), "no host is named while none of several has answered")
+			run.reader.at[run.memberIDs[0]] = time.Now()
 			require.NotNil(t, waiting())
 			assert.Equal(t, unread, *waiting())
 
 			run.reader.errs = map[string]error{run.memberIDs[1]: errConnectionReset}
+			require.NotNil(t, waiting())
+			assert.Equal(t, unread, *waiting(), "a failed read keeps the last text")
+			svc.waiting = lastReads[operationWait]{}
 			assert.Nil(t, waiting(), "an operation is returned also when the scans cannot be read")
 			run.reader.errs = nil
 			run.reader.at[run.memberIDs[1]] = time.Now()
@@ -63,6 +69,22 @@ func TestGetOperationNamesTheHostsItWaitsFor(t *testing.T) {
 			assert.Nil(t, waiting(), "a running operation is past its check")
 		})
 	}
+
+	t.Run("the only member of a cluster", func(t *testing.T) {
+		t.Parallel()
+		db := parallelTestDB(t)
+		run := newPbmRun(t, db, pbmConfigureKind)
+		params := pbmParamsOf(run.op)
+		params.Members = params.Members[1:]
+		_, err := db.Exec("UPDATE om_operations SET status = 'checking', created_at = now() - interval '1 minute', params = $1 WHERE id = $2",
+			encodeJSON(params), run.op.ID)
+		require.NoError(t, err)
+		svc := &Service{db: db, l: logrus.WithField("test", t.Name()), pbmFactReader: run.reader}
+		resp, err := svc.GetOperation(t.Context(), &omv1.GetOperationRequest{OperationId: run.op.ID})
+		require.NoError(t, err)
+		require.NotNil(t, resp.Operation.WaitingDetail)
+		assert.Equal(t, unread, *resp.Operation.WaitingDetail)
+	})
 
 	t.Run("a backup agent a configure's refresh waits for", func(t *testing.T) {
 		t.Parallel()
@@ -79,7 +101,7 @@ func TestGetOperationNamesTheHostsItWaitsFor(t *testing.T) {
 			RequestedAt: new(time.Now().Add(-2 * time.Minute)), Nodes: []string{"node-b:27018"},
 		})
 		require.NotNil(t, waiting())
-		assert.Equal(t, "PBM reports that pbm-agent is not ok on node-b:27018; start it there or, if a host is gone for good, "+
+		assert.Equal(t, "PBM last reported that pbm-agent is not ok on node-b:27018; check that mongod and pbm-agent run there or, if a host is gone for good, "+
 			"remove that host from the replica set", *waiting())
 		state := &omv1.PbmConfigureState{}
 		require.NoError(t, pbmOpenConfigureCause(t.Context(), db.Querier, svc.l, nil, run.op, state))
@@ -90,6 +112,22 @@ func TestGetOperationNamesTheHostsItWaitsFor(t *testing.T) {
 		require.NoError(t, err)
 		assert.Nil(t, waiting(), "a refresh that ended waits for nothing")
 	})
+}
+
+func TestTheLastReadOutlivesAFailedOne(t *testing.T) {
+	t.Parallel()
+	var texts lastReads[string]
+	now := time.Now()
+	assert.Equal(t, "own", texts.settle("op-1", "own", false, errConnectionReset, now), "nothing is kept yet")
+	assert.Equal(t, "first", texts.settle("op-1", "first", false, nil, now))
+	assert.Equal(t, "first", texts.settle("op-1", "own", false, errConnectionReset, now.Add(lastReadKept-time.Second)))
+	assert.Empty(t, texts.settle("op-2", "", true, errConnectionReset, now), "another operation's text is not shown")
+	assert.Equal(t, "own", texts.settle("op-1", "own", false, errConnectionReset, now.Add(lastReadKept)))
+	assert.Empty(t, texts.last)
+
+	texts.settle("op-1", "first", false, nil, now)
+	assert.Empty(t, texts.settle("op-1", "", true, nil, now))
+	assert.Equal(t, "own", texts.settle("op-1", "own", false, errConnectionReset, now), "a wait that ended is not shown again")
 }
 
 func TestStorageKeyChangeResumesOnceALostMemberIsRemoved(t *testing.T) {
@@ -204,19 +242,16 @@ func TestStorageKeyStepSaysWhyTheClusterDidNotAnswer(t *testing.T) {
 
 func TestReleaseSaysWhatItsCheckWaitsFor(t *testing.T) {
 	t.Parallel()
-	const planPending = "PMM cannot find out yet what this release has to do on the hosts, and keeps trying. Check that PMM Extensions runs " +
-		"and that PMM Server can reach it."
+	const memberUnread = "Cannot remove the storage key yet: a member has not answered. Bring its host back, or cancel this release and " +
+		"start again with the key kept."
 	type release struct {
 		keyRelease
 
 		op  *models.OmOperation
 		get func() (*string, []string)
 	}
-	start := func(t *testing.T, keep bool, ago string) (release, *reform.DB) {
+	age := func(t *testing.T, db *reform.DB, r release, ago string) release {
 		t.Helper()
-		db := parallelTestDB(t)
-		r := release{keyRelease: newKeyRelease(t, db, models.OmSettingSourceCluster)}
-		r.op = r.trigger(t, db, keep)
 		_, err := db.Exec("UPDATE om_operations SET created_at = now() - $1::interval, rescan_requested_at = now() - $1::interval WHERE id = $2", ago, r.op.ID)
 		require.NoError(t, err)
 		clear(r.reader.at)
@@ -227,7 +262,14 @@ func TestReleaseSaysWhatItsCheckWaitsFor(t *testing.T) {
 			require.NoError(t, err)
 			return resp.Operation.WaitingDetail, report.UnreadHosts
 		}
-		return r, db
+		return r
+	}
+	start := func(t *testing.T, keep bool, ago string) (release, *reform.DB) {
+		t.Helper()
+		db := parallelTestDB(t)
+		r := release{keyRelease: newKeyRelease(t, db, models.OmSettingSourceCluster)}
+		r.op = r.trigger(t, db, keep)
+		return age(t, db, r, ago), db
 	}
 
 	t.Run("a member that has not answered is named to administrators only", func(t *testing.T) {
@@ -236,25 +278,90 @@ func TestReleaseSaysWhatItsCheckWaitsFor(t *testing.T) {
 		r.reader.facts[r.memberIDs[0]], r.reader.at[r.memberIDs[0]] = map[string]any{factAgentElevation: "root"}, time.Now()
 		waiting, hosts := r.get()
 		require.NotNil(t, waiting)
-		assert.Equal(t, "Cannot remove the storage key yet: a member has not answered. Bring its host back, or cancel this release and "+
-			"start again with the key kept.", *waiting)
+		assert.Equal(t, memberUnread, *waiting)
+		assert.Equal(t, []string{"node-b"}, hosts)
+	})
+
+	t.Run("holders that have not answered while another member has", func(t *testing.T) {
+		t.Parallel()
+		r, db := start(t, false, "61 seconds")
+		params := releaseParamsOf(r.op)
+		params.Keys.Holders = []pbmMember{r.member(1), {MemberID: "gone", Host: "node-c", HostStep: true}}
+		params.Members = append(params.Members, releaseMember{MemberID: "gone", Host: "node-c"})
+		_, err := db.Exec("UPDATE om_operations SET params = $1 WHERE id = $2", encodeJSON(params), r.op.ID)
+		require.NoError(t, err)
+		_, hosts := r.get()
+		assert.Empty(t, hosts, "nobody has answered")
+
+		r.reader.facts[r.memberIDs[0]], r.reader.at[r.memberIDs[0]] = map[string]any{factAgentElevation: "root"}, time.Now()
+		waiting, hosts := r.get()
+		require.NotNil(t, waiting)
+		assert.Equal(t, memberUnread, *waiting)
+		assert.Equal(t, []string{"node-b", "node-c"}, hosts)
+	})
+
+	t.Run("the only holder, also when no member has answered", func(t *testing.T) {
+		t.Parallel()
+		db := parallelTestDB(t)
+		r := newKeyRelease(t, db, models.OmSettingSourceCluster)
+		r.removed(t, db, 0)
+		s := release{keyRelease: r, op: r.trigger(t, db, false)}
+		require.Len(t, releaseParamsOf(s.op).Keys.Holders, 1)
+		require.Len(t, releaseParamsOf(s.op).Members, 2)
+		waiting, hosts := age(t, db, s, "61 seconds").get()
+		require.NotNil(t, waiting)
+		assert.Equal(t, memberUnread, *waiting)
 		assert.Equal(t, []string{"node-b"}, hosts)
 	})
 
 	t.Run("nothing during the first minute", func(t *testing.T) {
 		t.Parallel()
 		r, _ := start(t, false, "50 seconds")
+		r.reader.facts[r.memberIDs[0]], r.reader.at[r.memberIDs[0]] = map[string]any{factAgentElevation: "root"}, time.Now()
 		waiting, hosts := r.get()
 		assert.Nil(t, waiting)
 		assert.Empty(t, hosts)
+
+		r.reader.errs[r.memberIDs[0]] = errConnectionReset
+		op, _, err := getOperation(r.svc.db.Querier, r.op.ID)
+		require.NoError(t, err)
+		_, err = pbmWaitingOf(t.Context(), r.svc.db.Querier, r.reader, op, time.Now())
+		require.NoError(t, err, "the scans are not read")
 	})
 
-	t.Run("a release that PMM cannot plan", func(t *testing.T) {
+	t.Run("a check that no member answered names no host", func(t *testing.T) {
+		t.Parallel()
+		r, _ := start(t, false, "61 seconds")
+		waiting, hosts := r.get()
+		require.NotNil(t, waiting)
+		assert.Equal(t, "No data-bearing member has answered PMM's check yet. If this lasts more than a few minutes, check that their pmm-agents are connected, or cancel this release and "+
+			"start again with the key kept.", *waiting)
+		assert.Empty(t, hosts)
+	})
+
+	t.Run("a release that waits for no member", func(t *testing.T) {
 		t.Parallel()
 		r, _ := start(t, true, "61 seconds")
 		waiting, hosts := r.get()
 		require.NotNil(t, waiting)
-		assert.Equal(t, planPending, *waiting)
+		assert.Equal(t, "PMM is still working out what to do on the hosts. If this lasts, check that PMM Extensions runs.", *waiting)
+		assert.Empty(t, hosts)
+	})
+
+	t.Run("a failed read keeps the last hosts for a while", func(t *testing.T) {
+		t.Parallel()
+		r, _ := start(t, false, "61 seconds")
+		r.reader.facts[r.memberIDs[0]], r.reader.at[r.memberIDs[0]] = map[string]any{factAgentElevation: "root"}, time.Now()
+		_, hosts := r.get()
+		require.Equal(t, []string{"node-b"}, hosts)
+		r.reader.errs[r.memberIDs[1]] = errConnectionReset
+		waiting, hosts := r.get()
+		require.NotNil(t, waiting)
+		assert.Equal(t, memberUnread, *waiting)
+		require.Equal(t, []string{"node-b"}, hosts)
+
+		r.svc.unreadHosts.last[r.op.ID] = lastRead[[]string]{value: hosts, at: time.Now().Add(-lastReadKept)}
+		_, hosts = r.get()
 		assert.Empty(t, hosts)
 	})
 
@@ -264,7 +371,8 @@ func TestReleaseSaysWhatItsCheckWaitsFor(t *testing.T) {
 		r.reader.errs[r.memberIDs[0]] = errConnectionReset
 		waiting, hosts := r.get()
 		require.NotNil(t, waiting)
-		assert.Equal(t, planPending, *waiting)
+		assert.Equal(t, "PMM cannot find out yet what this release has to do on the hosts, and keeps trying. Check that PMM Extensions "+
+			"runs and that PMM Server can reach it.", *waiting)
 		assert.Empty(t, hosts)
 	})
 
@@ -276,5 +384,95 @@ func TestReleaseSaysWhatItsCheckWaitsFor(t *testing.T) {
 		waiting, hosts := r.get()
 		assert.Nil(t, waiting)
 		assert.Empty(t, hosts)
+	})
+}
+
+func TestCheckThatRanOutOfTimeSaysWhatItWaitedFor(t *testing.T) {
+	t.Parallel()
+	expire := func(t *testing.T, svc *Service, opID string) *omv1.Operation {
+		t.Helper()
+		_, err := svc.db.Exec("UPDATE om_operations SET status = 'checking', created_at = now() - interval '31 minutes', "+
+			"rescan_requested_at = NULL, started_at = NULL, deadline_at = now() - interval '1 second' WHERE id = $1", opID)
+		require.NoError(t, err)
+		runner := NewRunner(svc.db, svc.l, NewOperationRegistry(), nil, nil, nil, nil).WithWaits(svc.waitingFor)
+		epoch, err := runner.renewLease(t.Context())
+		require.NoError(t, err)
+		runner.failExpired(t.Context(), epoch)
+		resp, err := svc.GetOperation(t.Context(), &omv1.GetOperationRequest{OperationId: opID})
+		require.NoError(t, err)
+		assert.Equal(t, string(models.OmOperationFailed), resp.Operation.Status)
+		assert.Nil(t, resp.Operation.WaitingDetail)
+		require.NotNil(t, resp.Operation.ErrorDetail)
+		return resp.Operation
+	}
+
+	const unread = "the check did not end in time: PMM could not read the members on node-b; check that their pmm-agents are connected, then try again"
+	for kind, prefix := range map[string]string{
+		pbmConfigureKind: "", backupRunKind: "", backupDeleteKind: "", restoreCheckKind: "", restoreRunKind: "nothing was restored: ",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			db := parallelTestDB(t)
+			run := newPbmRun(t, db, kind)
+			run.reader.check = ""
+			svc := &Service{db: db, l: logrus.WithField("test", t.Name()), pbmFactReader: run.reader}
+			run.reader.at[run.memberIDs[0]] = time.Now()
+			assert.Equal(t, prefix+unread, *expire(t, svc, run.op.ID).ErrorDetail)
+
+			_, err := db.Exec("UPDATE om_operations SET started_at = now() WHERE id = $1", run.op.ID)
+			require.NoError(t, err)
+			op, _, err := getOperation(db.Querier, run.op.ID)
+			require.NoError(t, err)
+			assert.Nil(t, checkTimeoutWait(op), "a timeout after the check is not the check's")
+		})
+	}
+
+	t.Run("no member answered, and the scans cannot be read", func(t *testing.T) {
+		t.Parallel()
+		db := parallelTestDB(t)
+		run := newPbmRun(t, db, pbmConfigureKind)
+		svc := &Service{db: db, l: logrus.WithField("test", t.Name()), pbmFactReader: run.reader}
+		assert.Equal(t, "the check did not end in time: no data-bearing member answered; check that their pmm-agents are connected, then try again",
+			*expire(t, svc, run.op.ID).ErrorDetail)
+		_, err := db.Exec("UPDATE om_operations SET status = 'checking', error_code = NULL WHERE id = $1", run.op.ID)
+		require.NoError(t, err)
+		resp, err := svc.GetOperation(t.Context(), &omv1.GetOperationRequest{OperationId: run.op.ID})
+		require.NoError(t, err)
+		require.NotNil(t, resp.Operation.WaitingDetail)
+		run.reader.errs = map[string]error{run.memberIDs[0]: errConnectionReset}
+		assert.Equal(t, "the check did not end in time: no data-bearing member answered; check that their pmm-agents are connected, then try again",
+			*expire(t, svc, run.op.ID).ErrorDetail, "the last reason that was read")
+		svc.waiting = lastReads[operationWait]{}
+		assert.Equal(t, "the check did not end in time; check that PMM Extensions runs and that PMM Server can reach it, then try again",
+			*expire(t, svc, run.op.ID).ErrorDetail)
+	})
+
+	t.Run("a release names no host", func(t *testing.T) {
+		t.Parallel()
+		const keep = ", or abandon this release and start again with the key kept."
+		db := parallelTestDB(t)
+		r := newKeyRelease(t, db, models.OmSettingSourceCluster)
+		op := r.trigger(t, db, false)
+		clear(r.reader.at)
+		assert.Equal(t, "The check before the release did not end in time: no data-bearing member answered. Check that their pmm-agents are "+
+			"connected, then resume"+keep, *expire(t, r.svc, op.ID).ErrorDetail)
+		r.reader.facts[r.memberIDs[0]], r.reader.at[r.memberIDs[0]] = map[string]any{factAgentElevation: "root"}, time.Now()
+		assert.Equal(t, "The check before the release did not end in time: a member did not answer. Bring its host back and resume"+keep,
+			*expire(t, r.svc, op.ID).ErrorDetail)
+		var fields string
+		require.NoError(t, db.QueryRow("SELECT error_fields FROM om_operations WHERE id = $1", op.ID).Scan(&fields))
+		assert.NotContains(t, fields, "node-b")
+		r.svc.waiting = lastReads[operationWait]{}
+		r.reader.errs[r.memberIDs[0]] = errConnectionReset
+		assert.Equal(t, "The check before the release did not end in time: PMM could not read what the members answered. Check that PMM Extensions "+
+			"runs and that PMM Server can reach it, then resume"+keep, *expire(t, r.svc, op.ID).ErrorDetail)
+	})
+
+	t.Run("a release that keeps the key", func(t *testing.T) {
+		t.Parallel()
+		db := parallelTestDB(t)
+		r := newKeyRelease(t, db, models.OmSettingSourceCluster)
+		assert.Equal(t, "The check before the release did not end in time: PMM could not work out what to do on the hosts. Check that PMM Extensions "+
+			"runs, then resume, or abandon this release.", *expire(t, r.svc, r.trigger(t, db, true).ID).ErrorDetail)
 	})
 }

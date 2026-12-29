@@ -57,12 +57,7 @@ func (s *Service) GetOperation(ctx context.Context, req *omv1.GetOperationReques
 		out[i] = operationStepToProto(steps[i])
 	}
 	operation := operationToProto(s.db.Querier, s.l, op)
-	readCtx, cancel := context.WithTimeout(ctx, pbmWaitingReadWait)
-	defer cancel()
-	_, waiting, err := pbmWaitingOf(readCtx, s.db.Querier, s.pbmFactReader, op, time.Now())
-	if err != nil {
-		s.l.WithField("operation_id", op.ID).WithError(err).Debug("failed to read what the operation waits for")
-	}
+	waiting := s.waitingFor(ctx, op).text(op.Kind)
 	if waiting != "" {
 		operation.WaitingDetail = &waiting
 	}

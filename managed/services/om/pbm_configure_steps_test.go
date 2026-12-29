@@ -569,15 +569,15 @@ func TestPbmConfigureSettle(t *testing.T) {
 
 		waiting := func(now time.Time) string {
 			storeResult(t, db, run.runPlan(-1, pbmRefreshStep).idempotencyKey(run.op.ID, 1), encodeJSON(ref))
-			reason, detail, err := pbmWaitingOf(t.Context(), db.Querier, nil, run.op, now)
+			wait, err := pbmWaitingOf(t.Context(), db.Querier, nil, run.op, now)
 			require.NoError(t, err)
-			if detail != "" {
-				assert.Equal(t, pbmReasonAgentsNotOk, reason)
+			if wait.Reason != "" {
+				assert.Equal(t, pbmReasonAgentsNotOk, wait.Reason)
 			}
-			return detail
+			return wait.text(run.op.Kind)
 		}
 		assert.Empty(t, waiting(requested.Add(pbmStorageCheckWait-time.Second)), "an agent PMM restarted has time to come back")
-		assert.Equal(t, "PBM reports that pbm-agent is not ok on node-gone:27018; start it there or, if a host is gone for good, "+
+		assert.Equal(t, "PBM last reported that pbm-agent is not ok on node-gone:27018; check that mongod and pbm-agent run there or, if a host is gone for good, "+
 			"remove that host from the replica set", waiting(time.Now()))
 	})
 

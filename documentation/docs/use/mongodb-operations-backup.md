@@ -25,7 +25,7 @@ PBM needs a key to reach an S3 storage. In the backup settings, you can type thi
 
 To type a key, select **Keys typed into PMM** under **Storage keys**. If you don't see this option, your PMM Server doesn't offer typed keys yet: give the hosts their own keys or an instance role.
 
-When you apply the settings, PMM stores the key on every member that holds data and restarts `pbm-agent` there, one member at a time. MongoDB isn't restarted, and you don't put any file on a host yourself.
+When you apply the settings, PMM stores the key on every member that holds data and restarts `pbm-agent` there, one member at a time. If you apply the same settings again, members that already use the key aren't restarted. MongoDB isn't restarted, and you don't put any file on a host yourself.
 
 PMM doesn't write the key to PBM's configuration, to MongoDB, or to a backup. Administrators of a host, and the operating system user that runs `mongod`, can read it there. With systemd 250 or later, the key is encrypted on disk. With systemd 247 to 249, it is in a file that only root can read, but it is not encrypted.
 
@@ -70,7 +70,7 @@ If a change of the settings has already failed because `pbm-agent` isn't ok on t
 !!! warning "Two members are not enough for long"
     A replica set with two members left needs both of them for a majority. If one more stops, the cluster takes no writes. Add a third member soon.
 
-PMM notices at once that a host was stopped. If a host vanishes from the network, PMM can show it as connected for up to about 20 minutes. If a check in PMM waits for such a host, the dialog says so after about a minute.
+PMM notices at once that a host was stopped. If a host vanishes from the network, PMM can show it as connected for up to about 20 minutes. If PMM waits for such a host while it checks the members, the dialogs that configure PBM, run or delete a backup, restore, or stop managing a cluster say so, usually after about a minute. The dialogs that install and uninstall PBM don't.
 
 PMM can't uninstall PBM from a lost host, so it also refuses to uninstall this cluster. To end PMM's management of the cluster, [stop managing it](#stop-managing-a-cluster) and keep the key: clear **Remove the storage key PMM placed on the hosts** in the dialog. Then delete the key from the remaining hosts yourself.
 

@@ -954,7 +954,7 @@ export interface OmOperation {
   failure_reason?: string | null;
   /** The operation that replaced this abandoned one. */
   superseded_by?: string | null;
-  /** The hosts an unfinished backup-agent operation waits for and what to do about them. */
+  /** What an unfinished operation waits for and what to do about it; a release names no host here, its report does in `unread_hosts`. */
   waiting_detail?: string | null;
 }
 

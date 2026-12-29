@@ -106,6 +106,10 @@ const (
 	pbmImpactPrefix   = "The storage path of this cluster was fixed at its first backup; the path template and a rename do not change it."
 	pbmImpactKeys     = "PMM stores the keys on each member for pbm-agent and restarts pbm-agent there, one member at a time. They " +
 		"are not written to PBM's configuration."
+	pbmImpactKeysAgain = "PMM stores the keys again on %s for pbm-agent and restarts pbm-agent there, one member at a time. They are not " +
+		"written to PBM's configuration."
+	pbmImpactKeysUnsure = "PMM does not know whether the keys are in place on %s. Where they are not, it stores them again and restarts " +
+		"pbm-agent."
 	pbmImpactKeysOnly = "PBM's configuration stays as it is. Each backup agent checks the storage as it starts, and PMM stops at the " +
 		"first member the storage refuses."
 	pbmImpactKeysCleanedUp = "PMM removes what an earlier change of the storage key left on the members, one at a time. pbm-agent restarts " +
@@ -952,6 +956,8 @@ func (s *Service) GetBackupConfigurePlan(
 		return nil, notFound
 	}
 	var resp *omv1.GetBackupConfigurePlanResponse
+	var params pbmParams
+	var keyKnown bool
 	err := s.db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
 		op, _, err := getOperation(tx.Querier, operationID)
 		if errors.Is(err, models.ErrNotFound) {
@@ -960,7 +966,7 @@ func (s *Service) GetBackupConfigurePlan(
 		if err != nil {
 			return err
 		}
-		params := pbmParamsOf(op)
+		params = pbmParamsOf(op)
 		if op.Kind != pbmConfigureKind || params.Configure == nil {
 			return notFound
 		}
@@ -989,6 +995,8 @@ func (s *Service) GetBackupConfigurePlan(
 		if len(unsettled) > 0 && known != nil {
 			known, possible = nil, append(possible, *known)
 		}
+		hasKey := func(config models.AcceptedBackupConfig) bool { return config.KeyRef == desired.KeyRef }
+		keyKnown = slices.ContainsFunc(unsettled, hasKey) || (backup.Config != nil && hasKey(*backup.Config))
 		resp = &omv1.GetBackupConfigurePlanResponse{
 			OperationId:      op.ID,
 			ClusterId:        params.ClusterID,
@@ -1004,7 +1012,59 @@ func (s *Service) GetBackupConfigurePlan(
 	if err != nil {
 		return nil, enactError(err)
 	}
+	if !pbmPutsKey(params) {
+		return resp, nil
+	}
+	if !keyKnown {
+		resp.Impact = append(resp.Impact, pbmImpactKeys)
+		return resp, nil
+	}
+	impact, err := s.storedKeyImpact(ctx, params, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	resp.Impact = append(resp.Impact, impact...)
 	return resp, nil
+}
+
+// storedKeyImpact returns what a configure does on the members with a storage key PMM applied before: the hosts that get it
+// again and those where only the step can tell.
+func (s *Service) storedKeyImpact(ctx context.Context, params pbmParams, now time.Time) ([]string, error) {
+	store, err := readStorageKeyStore(s.db.Querier)
+	if err != nil {
+		return nil, err
+	}
+	readCtx, cancel := context.WithTimeout(ctx, pbmWaitingReadWait)
+	defer cancel()
+	scans, err := s.memberKeyScans(readCtx, store, params.ClusterID)
+	if err != nil {
+		return nil, err
+	}
+	key, err := readClusterStorageKey(s.db.Querier, store, params.ClusterID, &models.AcceptedBackupConfig{KeyRef: params.Keys.KeyRef}, scans, now)
+	if err != nil {
+		return nil, err
+	}
+	var again, unsure []string
+	for _, member := range params.Members {
+		if !slices.Contains(params.Keys.Members, member.MemberID) {
+			continue
+		}
+		i := slices.IndexFunc(key.members, func(m memberStorageKey) bool { return m.member.ID == member.MemberID })
+		switch {
+		case i < 0 || key.members[i].state == omv1.MemberStorageKeyState_MEMBER_STORAGE_KEY_STATE_NOT_KNOWN || key.members[i].unknownSince != nil:
+			unsure = append(unsure, member.Host)
+		case key.members[i].state != omv1.MemberStorageKeyState_MEMBER_STORAGE_KEY_STATE_IN_PLACE || key.members[i].replacedLeft:
+			again = append(again, member.Host)
+		}
+	}
+	var impact []string
+	if len(again) > 0 {
+		impact = append(impact, fmt.Sprintf(pbmImpactKeysAgain, pbmNamedHosts(again)))
+	}
+	if len(unsure) > 0 {
+		impact = append(impact, fmt.Sprintf(pbmImpactKeysUnsure, pbmNamedHosts(unsure)))
+	}
+	return impact, nil
 }
 
 // pbmConfigChanges lists each configuration key whose value changes and each storage key's state, sorted by key; a key only
@@ -1081,7 +1141,7 @@ func pbmLeafJSON(document map[string]any, key string) string {
 }
 
 // pbmConfigureImpact returns what applying a configuration over the cluster's accepted backup, or over one PBM may hold
-// instead, does, one sentence each.
+// instead, does, one sentence each; what storing a storage key does is left out, as that depends on the members.
 func pbmConfigureImpact(
 	accepted models.AcceptedBackup, unsettled []models.AcceptedBackupConfig, desired models.AcceptedBackupConfig, params pbmParams,
 ) []string {
@@ -1107,10 +1167,7 @@ func pbmConfigureImpact(
 	if accepted.Prefix != nil {
 		impact = append(impact, pbmImpactPrefix)
 	}
-	switch {
-	case pbmPutsKey(params):
-		impact = append(impact, pbmImpactKeys)
-	case params.Keys != nil:
+	if params.Keys != nil && !pbmPutsKey(params) {
 		impact = append(impact, pbmImpactKeysRemoved)
 	}
 	return impact
@@ -1232,21 +1289,26 @@ func pbmOpenConfigureCause(
 		}
 		return nil
 	}
-	var err error
-	out.Reason, out.Detail, err = pbmWaitingOf(ctx, q, reader, op, time.Now())
-	return err
+	wait, err := pbmWaitingOf(ctx, q, reader, op, time.Now())
+	if err != nil {
+		return err
+	}
+	out.Reason, out.Detail = wait.Reason, wait.text(op.Kind)
+	if wait.Reason == waitReasonUnanswered {
+		out.Reason = pbmReasonMembersUnread
+	}
+	return nil
 }
 
-// pbmCheckUnread returns the hosts of a checking operation's members with no reading within its facts' max age and
-// since the check began, resumed or returned to checking, once a check scan begun since then has ended.
-func pbmCheckUnread(ctx context.Context, reader factObservationReader, op *models.OmOperation, now time.Time) ([]string, error) {
+// pbmCheckUnread returns what checkUnread finds for the members a backup-agent operation's check asks.
+func pbmCheckUnread(ctx context.Context, reader factObservationReader, op *models.OmOperation, now time.Time) ([]string, bool, error) {
 	var members []pbmMember
 	for _, member := range pbmParamsOf(op).Members {
 		if member.HostStep {
 			members = append(members, member)
 		}
 	}
-	return checkUnread(ctx, reader, op, members, now)
+	return checkUnread(ctx, reader, op, members, nil, now)
 }
 
 // checkingSince returns when an operation's check began, resumed or was asked for again.
@@ -1257,32 +1319,58 @@ func checkingSince(op *models.OmOperation) time.Time {
 	return op.CreatedAt
 }
 
-// checkUnread returns the hosts of the members that pbmCheckUnread's rule finds unread.
-func checkUnread(ctx context.Context, reader factObservationReader, op *models.OmOperation, members []pbmMember, now time.Time) ([]string, error) {
+// checkWaitsLong reports whether an operation's check has waited long enough to say what it waits for.
+func checkWaitsLong(op *models.OmOperation, now time.Time) bool {
+	return now.Sub(checkingSince(op)) >= pbmCheckSilentWait
+}
+
+// checkUnread returns the hosts of the asked members with no reading within the facts' max age and since the check began, and
+// whether they can be named: a member, one of the others its scans cover too, has answered since, or only one is asked.
+func checkUnread(
+	ctx context.Context, reader factObservationReader, op *models.OmOperation, asked []pbmMember, others []string, now time.Time,
+) ([]string, bool, error) {
 	since := checkingSince(op)
 	oldest := now.Add(-pbmFactMaxAge)
 	if since.After(oldest) {
 		oldest = since
 	}
-	var hosts []string
-	scanned := false
-	for _, member := range members {
-		facts, collectedAt, err := reader.Observation(ctx, subjectKindMember, member.MemberID, op.Kind+"_check")
+	// A scan stores every member it read at its end, dated when it began; one that read none leaves no mark.
+	answeredAt := func(memberID string) (time.Time, error) {
+		facts, collectedAt, err := reader.Observation(ctx, subjectKindMember, memberID, checkProfile(op))
 		if err != nil {
-			return nil, fmt.Errorf("failed to read the check of member %s: %w", member.MemberID, err)
+			return time.Time{}, fmt.Errorf("failed to read the check of member %s: %w", memberID, err)
 		}
-		if len(facts) > 0 && !collectedAt.Before(since) {
-			scanned = true
+		if len(facts) == 0 || collectedAt.Before(since) {
+			return time.Time{}, nil
 		}
-		if len(facts) == 0 || collectedAt.Before(oldest) {
+		return collectedAt, nil
+	}
+	var hosts []string
+	answered := len(asked) == 1
+	for _, member := range asked {
+		at, err := answeredAt(member.MemberID)
+		if err != nil {
+			return nil, false, err
+		}
+		answered = answered || !at.IsZero()
+		if at.Before(oldest) {
 			hosts = append(hosts, member.Host)
 		}
 	}
-	// A scan stores every member it read at its end, dated when it began; one that read none leaves no mark.
-	if !scanned && now.Sub(since) < pbmCheckSilentWait {
-		return nil, nil
+	for _, memberID := range others {
+		if answered {
+			break
+		}
+		at, err := answeredAt(memberID)
+		if err != nil {
+			return nil, false, err
+		}
+		answered = !at.IsZero()
 	}
-	return hosts, nil
+	if !answered {
+		return nil, false, nil
+	}
+	return hosts, true, nil
 }
 
 // pbmAppliedUnread returns the hosts of the members the configure that applied the settings could not read, that are

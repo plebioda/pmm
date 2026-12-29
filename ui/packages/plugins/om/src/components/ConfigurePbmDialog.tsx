@@ -139,16 +139,26 @@ const secretRows = (changes: OmBackupConfigureChange[]) => {
   }));
 };
 
+/** Whether a storage key is set now, by how the configure changes it. */
+const SECRET_BEFORE_LABEL: Record<string, string> = {
+  set: 'Not set',
+  changed: 'Set',
+  unchanged: 'Set',
+  removed: 'Set',
+};
+
 /** Each PBM key a configure changes, Now and After; a storage key shows only whether it is set, changed, unchanged or removed. */
 const BackupConfigureDiff = ({ plan }: { plan: OmBackupConfigurePlan }) => {
   const changes = plan.changes ?? [];
   const plain = changes.filter((change) => !isSecretChange(change));
   const secrets = changes.filter(isSecretChange);
-  if (plain.length === 0 && secrets.length === 0) {
+  if (
+    plain.length === 0 &&
+    secrets.every((change) => change.secret_state === 'unchanged')
+  ) {
     return (
-      <Typography variant="body2">
-        PBM&apos;s configuration stays the same; applying it again checks the
-        storage from every backup agent.
+      <Typography variant="body2" data-testid="om-pbm-configure-no-change">
+        PBM&apos;s configuration stays the same.
       </Typography>
     );
   }
@@ -179,7 +189,12 @@ const BackupConfigureDiff = ({ plan }: { plan: OmBackupConfigurePlan }) => {
           secretRows(secrets).map((row) => (
             <TableRow key={row.label}>
               <TableCell>{row.label}</TableCell>
-              <TableCell colSpan={2}>
+              <TableCell>
+                {plan.current_unknown
+                  ? 'Not known'
+                  : (SECRET_BEFORE_LABEL[row.state] ?? 'Not known')}
+              </TableCell>
+              <TableCell>
                 {SECRET_STATE_LABEL[row.state] ?? 'Changed'}
               </TableCell>
             </TableRow>
@@ -399,7 +414,7 @@ export const ConfigurePbmDialog = ({
       void refetchOperation();
     }
   }, [movedOnAt, refetchOperation]);
-  // The members the check, or the applied configure, has not read, as the server names them.
+  // The members the applied configure has not read, as the server names them.
   const unread =
     operation &&
     configure?.operation_id === operation.id &&
@@ -547,12 +562,7 @@ export const ConfigurePbmDialog = ({
                       : 'Applying the configuration…'}
               </Typography>
               {(checking || fsChecking) && <LinearProgress />}
-              {checking && unread && configure?.state === 'checking' && (
-                <Alert severity="warning" data-testid="om-pbm-configure-unread">
-                  {unread}
-                </Alert>
-              )}
-              {running && operation?.waiting_detail && (
+              {operation?.waiting_detail && (
                 <Alert
                   severity="warning"
                   data-testid="om-pbm-configure-waiting"

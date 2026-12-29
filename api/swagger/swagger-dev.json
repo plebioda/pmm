@@ -43667,7 +43667,7 @@
                         "x-order": 23
                       },
                       "waiting_detail": {
-                        "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                        "description": "What an unfinished operation waits for; only GetOperation sets it.",
                         "type": "string",
                         "x-nullable": true,
                         "x-order": 24
@@ -43904,7 +43904,7 @@
                       "x-order": 23
                     },
                     "waiting_detail": {
-                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "description": "What an unfinished operation waits for; only GetOperation sets it.",
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 24
@@ -44625,7 +44625,7 @@
                       "x-order": 23
                     },
                     "waiting_detail": {
-                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "description": "What an unfinished operation waits for; only GetOperation sets it.",
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 24
@@ -44888,7 +44888,7 @@
                       "x-order": 23
                     },
                     "waiting_detail": {
-                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "description": "What an unfinished operation waits for; only GetOperation sets it.",
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 24
@@ -45153,7 +45153,7 @@
                       "x-order": 23
                     },
                     "waiting_detail": {
-                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "description": "What an unfinished operation waits for; only GetOperation sets it.",
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 24
@@ -45406,7 +45406,7 @@
                       "x-order": 23
                     },
                     "waiting_detail": {
-                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "description": "What an unfinished operation waits for; only GetOperation sets it.",
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 24
@@ -45659,7 +45659,7 @@
                       "x-order": 23
                     },
                     "waiting_detail": {
-                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "description": "What an unfinished operation waits for; only GetOperation sets it.",
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 24

@@ -658,7 +658,7 @@ type AbandonOperationOKBodyOperation struct {
 	// The operation that replaced this abandoned one; unset otherwise.
 	SupersededBy *string `json:"superseded_by,omitempty"`
 
-	// The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.
+	// What an unfinished operation waits for; only GetOperation sets it.
 	WaitingDetail *string `json:"waiting_detail,omitempty"`
 }
 

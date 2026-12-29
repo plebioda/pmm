@@ -1983,7 +1983,7 @@ describe('BackupSettingsDialog for an admin, with a configure', () => {
 
   it('names the hosts whose backup agents hold a running configure back', async () => {
     const detail =
-      'PBM reports that pbm-agent is not ok on node02:27017; start it there or, if a host is gone for good, remove that host from the replica set';
+      'PBM last reported that pbm-agent is not ok on node02:27017; check that mongod and pbm-agent run there or, if a host is gone for good, remove that host from the replica set';
     fixture = { storage: OWN_S3 };
     renderDialog('operations', {
       state: 'applying',

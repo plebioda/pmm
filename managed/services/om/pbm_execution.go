@@ -458,6 +458,15 @@ func pbmFailureOf(q *reform.Querier, l *logrus.Entry, op *models.OmOperation) pb
 		cause.detail = &detail
 		return cause
 	}
+	wait := checkTimeoutWait(op)
+	if wait != nil && slices.Contains(pbmAgentKinds, op.Kind) {
+		detail := wait.pbmCheckTimeoutText()
+		if op.Kind == restoreRunKind {
+			detail = "nothing was restored: " + detail
+		}
+		cause.detail = &detail
+		return cause
+	}
 	if *op.ErrorCode == reasonOperationTimedOut && op.Kind == backupRunKind {
 		cause.detail = backupTimeoutFailure(q, l, op)
 		return cause

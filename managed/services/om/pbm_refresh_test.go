@@ -783,7 +783,7 @@ func TestPbmTimeoutFailure(t *testing.T) {
 		cause := pbmFailureOf(db.Querier, logrus.WithField("test", t.Name()), op)
 		assert.Equal(t, pbmReasonAgentsNotOk, cause.reason)
 		require.NotNil(t, cause.detail)
-		assert.Equal(t, "PBM was configured, but PBM reports that pbm-agent is not ok on node-b:27018; start it there or, "+
+		assert.Equal(t, "PBM was configured, but PBM last reported that pbm-agent is not ok on node-b:27018; check that mongod and pbm-agent run there or, "+
 			"if a host is gone for good, remove that host from the replica set, then resume", *cause.detail)
 	})
 
