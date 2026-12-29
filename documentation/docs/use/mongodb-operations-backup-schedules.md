@@ -71,6 +71,8 @@ To stop the scheduled backups of one cluster for a while, turn on **Pause schedu
 
 ## Check the scheduled backups
 
+The **Schedule** in the cluster's **Backup** section shows the cluster's policy and when its next scheduled backup is due. If the policy takes no backups of the cluster, the **Schedule** says why. To open the policy on the **Backup policies** page, click its name.
+
 The **History** in the **Backup schedule** dialog shows what happened at each time that a backup was due. Times are in the time zone of your browser, which the dialog names:
 
 | Result | Meaning |

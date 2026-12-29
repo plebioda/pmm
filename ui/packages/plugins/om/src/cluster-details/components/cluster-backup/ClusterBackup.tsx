@@ -15,11 +15,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 import { type ReactNode, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
@@ -27,10 +28,18 @@ import Typography from '@mui/material/Typography';
 import { useAuth } from '@pmm-extensions/api';
 import { formatTimestamp } from '@pmm-extensions/framework';
 import { useClusterBackups } from '../../../backupHooks';
+import { policyPath } from '../../../backupPolicies';
+import { useBackupSchedule } from '../../../backupPolicyHooks';
 import {
+  nextScheduledRule,
+  SCHEDULE_STATE_TEXT,
+} from '../../../backupSchedule';
+import {
+  BACKUP_POLICY_KEY,
   BACKUP_STORAGE_KEY,
   findSetting,
   isSettingSet,
+  scopeName,
 } from '../../../backupSettings';
 import {
   BACKUP_OWNER_OPERATIONS,
@@ -66,7 +75,7 @@ import {
 } from '../../../components/RowOverflowMenu';
 import { Unavailable } from '../../../components/Unavailable';
 import { CLUSTER_BACKUP_SECTION } from '../../../constants';
-import { formatBytes } from '../../../format';
+import { exactTime, formatBytes } from '../../../format';
 import { useOmOperations } from '../../../operationHooks';
 import {
   pbmByClusterId,
@@ -76,6 +85,7 @@ import {
 } from '../../../pbmHooks';
 import { useOmAdminSettings, useOmSettings } from '../../../settingsHooks';
 import type { OmClusterRow, OmPbmSummary } from '../../../types';
+import { useOmBase } from '../../../useOmBase';
 import { Messages } from '../../ClusterDetails.messages';
 import { SectionHeader } from '../section-header';
 
@@ -178,6 +188,64 @@ const LastBackupFact = ({ summary }: { summary: OmPbmSummary }) => (
 const When = ({ value }: { value: string | null | undefined }) => {
   const at = formatTimestamp(value);
   return at ? <span title={at.title}>{at.display}</span> : <>-</>;
+};
+
+/** The policy the cluster follows, where it is set, and when its next scheduled backup is due. */
+const ScheduleFact = ({ clusterId }: { clusterId: string }) => {
+  const base = useOmBase();
+  const { data, isError } = useBackupSchedule(clusterId);
+  const settings = useOmSettings({ cluster_id: clusterId });
+  const source = findSetting(settings.data, BACKUP_POLICY_KEY)?.source;
+  if (!data) {
+    return (
+      <Fact label={copy.schedule}>
+        <Line>{isError ? copy.scheduleUnread : '-'}</Line>
+      </Fact>
+    );
+  }
+  const next = nextScheduledRule(data);
+  const name = data.policy_name ?? '';
+  return (
+    <Fact label={copy.schedule}>
+      <Typography variant="body2" data-testid="om-backup-policy">
+        {data.policy_id && name ? (
+          <Link
+            component={RouterLink}
+            to={policyPath(base, name)}
+            aria-label={copy.openPolicy(name)}
+          >
+            {name}
+          </Link>
+        ) : (
+          copy.noPolicy
+        )}
+      </Typography>
+      {data.policy_id && source && (
+        <Line>
+          {source === 'OM_SETTING_SOURCE_CLUSTER'
+            ? copy.policyHere
+            : copy.policyFrom(scopeName(source))}
+        </Line>
+      )}
+      <Line>
+        <span data-testid="om-next-backup">
+          {next ? (
+            <>
+              {copy.nextBackup} <When value={next.next_due_at} />
+              {copy.ofRule(next.name)}
+            </>
+          ) : data.state === 'BACKUP_SCHEDULE_STATE_ACTIVE' ? (
+            copy.noneDue
+          ) : data.policy_id ? (
+            SCHEDULE_STATE_TEXT[data.state]
+          ) : (
+            copy.noneScheduled
+          )}
+        </span>
+      </Line>
+      {next && <Line>{exactTime(next.next_due_at)}</Line>}
+    </Fact>
+  );
 };
 
 /** The cluster's newest backups; the full list, with restore and delete, is behind the Backups button. */
@@ -394,12 +462,17 @@ const BackupPanel = ({
       sx={{
         display: 'grid',
         gap: 3,
-        gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
+        gridTemplateColumns: {
+          xs: '1fr',
+          sm: 'repeat(2, minmax(0, 1fr))',
+          lg: 'repeat(4, minmax(0, 1fr))',
+        },
       }}
     >
       <PbmFact summary={summary} />
       <StorageFact summary={summary} />
       <LastBackupFact summary={summary} />
+      <ScheduleFact clusterId={summary.cluster_id} />
     </Box>
     {installedElsewhere(summary) && (
       <Alert severity="info" data-testid="om-pbm-elsewhere">

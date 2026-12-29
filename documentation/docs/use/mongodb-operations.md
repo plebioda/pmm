@@ -295,6 +295,7 @@ The section shows:
 - **PBM**: its state, its version, how many of its agents are up, and whether PMM installed it
 - **Storage**: where backups go, and whether PITR is running
 - **Last backup**: the newest backup, and how many backups are in the storage
+- **Schedule**: the backup policy that the cluster follows, with a link to the **Backup policies** page, where the policy is set, and when the next scheduled backup is due
 - **Recent backups**: the five newest backups, with their type, status and size
 
 If PBM runs on the cluster but PMM didn't install it, the section says so and offers no backup actions. PMM backs up only the clusters where it installed PBM.

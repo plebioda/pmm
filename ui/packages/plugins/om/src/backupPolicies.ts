@@ -15,12 +15,24 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { buildTableUrlParamKeys } from '@percona/peak-ui';
+import { OM_ROUTE_BACKUP_POLICIES } from './constants';
 import type {
   OmBackupPolicy,
   OmBackupPolicyInput,
   OmBackupPolicyRule,
   OmBackupPolicyScopeChange,
 } from './types';
+
+/** The URL prefix of the backup policies table's state. */
+export const POLICIES_URL_PREFIX = 'policies';
+
+/** The backup policies page with its table filtered to one policy, whose name is unique. */
+export function policyPath(base: string, name: string): string {
+  const { filterPrefix } = buildTableUrlParamKeys(POLICIES_URL_PREFIX);
+  const params = new URLSearchParams({ [`${filterPrefix}name`]: name });
+  return `${base}/${OM_ROUTE_BACKUP_POLICIES}?${params}`;
+}
 
 /** The value of `backup.policy` for a cluster without one. */
 export const NO_BACKUP_POLICY = 'none';

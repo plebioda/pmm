@@ -26,6 +26,7 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackupPoliciesPage } from '../src/BackupPoliciesPage';
+import { policyPath } from '../src/backupPolicies';
 import { formatAbsoluteTime } from '@pmm-extensions/framework';
 import { exactTime } from '../src/format';
 import { asReadOnlyReader } from './auth';
@@ -107,6 +108,16 @@ describe('BackupPoliciesPage', () => {
       )
     ).toHaveLength(2);
     expect(screen.getByRole('cell', { name: 'orders' })).toBeVisible();
+  });
+
+  it('shows only the policy that a cluster page links to', async () => {
+    renderWithClient(
+      <MemoryRouter initialEntries={[policyPath('/operations', 'weekly')]}>
+        <BackupPoliciesPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText('weekly')).toBeVisible();
+    expect(screen.queryByText('nightly')).toBeNull();
   });
 
   it('offers a reader no change', async () => {

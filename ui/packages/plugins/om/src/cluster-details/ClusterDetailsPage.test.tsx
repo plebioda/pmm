@@ -101,6 +101,15 @@ vi.mock('../backupHooks', async (importOriginal) => ({
   useClusterBackups,
 }));
 
+const { backupSchedule } = vi.hoisted(() => ({
+  backupSchedule: { current: undefined as unknown },
+}));
+
+vi.mock('../backupPolicyHooks', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useBackupSchedule: () => ({ data: backupSchedule.current, isError: false }),
+}));
+
 const { viewerSettings, adminSettings } = vi.hoisted(() => ({
   viewerSettings: { current: undefined as unknown[] | undefined },
   adminSettings: { current: undefined as unknown[] | undefined },
@@ -279,6 +288,7 @@ describe('ClusterDetailsPage', () => {
     pbmSummaries.current = [];
     pbmFailed.current = false;
     clusterBackups.current = [];
+    backupSchedule.current = undefined;
     viewerSettings.current = undefined;
     adminSettings.current = undefined;
     useClusterBackups.mockImplementation(() => ({
@@ -926,6 +936,103 @@ describe('ClusterDetailsPage', () => {
         expect(section()).toHaveTextContent(text);
       }
       expect(within(section()).queryByTestId('om-pbm-elsewhere')).toBeNull();
+    });
+
+    it('shows the policy the cluster follows and when its next backup is due', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      viewerSettings.current = [
+        {
+          key: 'backup.policy',
+          source: 'OM_SETTING_SOURCE_PROJECT',
+          is_set: true,
+          has_override: false,
+          value: 'p-1',
+        },
+      ];
+      backupSchedule.current = {
+        state: 'BACKUP_SCHEDULE_STATE_ACTIVE',
+        policy_id: 'p-1',
+        policy_name: 'Daily & weekly',
+        rules: [
+          {
+            rule_id: 'r-1',
+            name: 'weekly',
+            enabled: true,
+            next_due_at: '2030-01-05T02:00:00Z',
+          },
+          {
+            rule_id: 'r-2',
+            name: 'daily',
+            enabled: true,
+            next_due_at: '2030-01-01T02:00:00Z',
+          },
+          {
+            rule_id: 'r-3',
+            name: 'off',
+            enabled: false,
+            next_due_at: '2029-01-01T02:00:00Z',
+          },
+          {
+            rule_id: 'r-4',
+            name: 'broken',
+            enabled: true,
+            next_due_at: '2029-01-01T02:00:00Z',
+            schedule_error: 'bad cron',
+          },
+        ],
+      };
+      renderPage('rs-id');
+
+      expect(
+        within(section()).getByRole('link', {
+          name: 'Open the backup policy Daily & weekly on the Backup policies page',
+        })
+      ).toHaveAttribute(
+        'href',
+        '/operations/backup-policies?policies.f.name=Daily+%26+weekly'
+      );
+      expect(section()).toHaveTextContent('Inherited from the project');
+      expect(within(section()).getByTestId('om-next-backup')).toHaveTextContent(
+        /^Next backup .+, rule daily$/
+      );
+    });
+
+    it('says when the cluster follows no backup policy', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      backupSchedule.current = { state: 'BACKUP_SCHEDULE_STATE_NO_POLICY' };
+      renderPage('rs-id');
+
+      expect(
+        within(section()).getByTestId('om-backup-policy')
+      ).toHaveTextContent('No backup policy');
+      expect(within(section()).getByTestId('om-next-backup')).toHaveTextContent(
+        'No scheduled backups'
+      );
+    });
+
+    it('says why a policy takes no backups of the cluster', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      backupSchedule.current = {
+        state: 'BACKUP_SCHEDULE_STATE_PAUSED',
+        policy_id: 'p-1',
+        policy_name: 'Daily',
+        rules: [
+          {
+            rule_id: 'r-1',
+            name: 'daily',
+            enabled: true,
+            next_due_at: '2030-01-01T02:00:00Z',
+          },
+        ],
+      };
+      renderPage('rs-id');
+
+      expect(within(section()).getByTestId('om-next-backup')).toHaveTextContent(
+        'The scheduled backups of this cluster are paused'
+      );
     });
 
     it('shows an admin where the backups go and others only that it is set', () => {

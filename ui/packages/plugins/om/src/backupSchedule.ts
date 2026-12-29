@@ -25,6 +25,7 @@ import type {
   OmBackupScheduleSummary,
   OmOperationStatus,
   OmScheduledBackup,
+  OmScheduledRule,
 } from './types';
 
 export const NO_POLICY: OmBackupScheduleState =
@@ -69,6 +70,19 @@ export const scheduleStateText = (
     ? 'PMM cannot read 1 schedule of the policy, so that rule takes no backups.'
     : `PMM cannot read ${unreadableRules} schedules of the policy, so those rules take no backups.`;
 };
+
+/** The rule on whose schedule the next backup is due, or none while the policy takes no backups. */
+export function nextScheduledRule(
+  schedule: Partial<OmBackupSchedule>
+): OmScheduledRule | undefined {
+  if (schedule.state !== 'BACKUP_SCHEDULE_STATE_ACTIVE') {
+    return undefined;
+  }
+  const due = (rule: OmScheduledRule) => Date.parse(rule.next_due_at ?? '');
+  return (schedule.rules ?? [])
+    .filter((rule) => rule.enabled && !rule.schedule_error && due(rule) > 0)
+    .sort((a, b) => due(a) - due(b))[0];
+}
 
 /** Why PMM deletes no old backups of a rule at the moment, or empty when it does. */
 export function cleanupPauseText(

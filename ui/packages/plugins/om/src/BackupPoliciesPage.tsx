@@ -34,7 +34,11 @@ import { useAuth } from '@pmm-extensions/api';
 import { BackupPolicyDialog } from './components/BackupPolicyDialog';
 import { OmError } from './components/OmError';
 import { OmHeader } from './components/OmHeader';
-import { retentionText, scheduleText } from './backupPolicies';
+import {
+  POLICIES_URL_PREFIX,
+  retentionText,
+  scheduleText,
+} from './backupPolicies';
 import {
   useBackupPoliciesAndScopes,
   useDeleteBackupPolicy,
@@ -209,7 +213,7 @@ const columnsOf = (
 export const BackupPoliciesPage = () => {
   const { canMutate } = useAuth();
   const policies = useBackupPoliciesAndScopes();
-  const tableState = useTableUrlState({ paramPrefix: 'policies' });
+  const tableState = useTableUrlState({ paramPrefix: POLICIES_URL_PREFIX });
   const [editing, setEditing] = useState<{
     policy: OmBackupPolicy | null;
     policies: OmBackupPolicy[];
@@ -231,7 +235,8 @@ export const BackupPoliciesPage = () => {
           <Typography variant="body2" color="text.secondary">
             When PMM backs up managed clusters and how long it keeps the
             backups. Choose which clusters use a policy in the policy, or a
-            cluster&apos;s policy in its backup schedule on the Fleet page.
+            cluster&apos;s policy in its backup schedule on the cluster&apos;s
+            page.
           </Typography>
         }
         actions={
