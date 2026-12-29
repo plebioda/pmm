@@ -146,6 +146,25 @@ export function useUpdateSettings() {
   });
 }
 
+/** Remove a scope's own value of a setting with `DELETE /v1/om/settings/overrides/{key}`, so that the scope inherits it again. */
+export function useDeleteSettingOverride() {
+  const invalidate = useInvalidateSettings();
+  return useMutation<unknown, Error, OmSettingScope & { key: string }>({
+    networkMode: 'always',
+    mutationFn: ({ key, ...scope }) =>
+      requestWrite(
+        'DELETE',
+        `/settings/overrides/${encodeURIComponent(key)}${scopeQuery(scope)}`
+      ),
+    onSuccess: invalidate,
+    onError: (error) => {
+      if (error instanceof OmNoAnswerError) {
+        invalidate();
+      }
+    },
+  });
+}
+
 /** What a backup storage write left: the scope's settings, and the configure a cluster's change became, if any. */
 export interface BackupStorageWrite {
   settings: OmSetting[];

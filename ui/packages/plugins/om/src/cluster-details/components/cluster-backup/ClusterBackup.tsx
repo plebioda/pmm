@@ -88,6 +88,7 @@ import type { OmClusterRow, OmPbmSummary } from '../../../types';
 import { useOmBase } from '../../../useOmBase';
 import { Messages } from '../../ClusterDetails.messages';
 import { SectionHeader } from '../section-header';
+import { ClusterPolicyChoice } from './ClusterPolicyChoice';
 
 const { backup: copy } = Messages;
 
@@ -191,14 +192,21 @@ const When = ({ value }: { value: string | null | undefined }) => {
 };
 
 /** The policy the cluster follows, where it is set, and when its next scheduled backup is due. */
-const ScheduleFact = ({ clusterId }: { clusterId: string }) => {
+const ScheduleFact = ({
+  clusterId,
+  clusterName,
+}: {
+  clusterId: string;
+  clusterName: string;
+}) => {
   const base = useOmBase();
   const { data, isError } = useBackupSchedule(clusterId);
   const settings = useOmSettings({ cluster_id: clusterId });
-  const source = findSetting(settings.data, BACKUP_POLICY_KEY)?.source;
+  const policy = findSetting(settings.data, BACKUP_POLICY_KEY);
+  const source = policy?.source;
   if (!data) {
     return (
-      <Fact label={copy.schedule}>
+      <Fact label={copy.policy}>
         <Line>{isError ? copy.scheduleUnread : '-'}</Line>
       </Fact>
     );
@@ -206,20 +214,26 @@ const ScheduleFact = ({ clusterId }: { clusterId: string }) => {
   const next = nextScheduledRule(data);
   const name = data.policy_name ?? '';
   return (
-    <Fact label={copy.schedule}>
-      <Typography variant="body2" data-testid="om-backup-policy">
-        {data.policy_id && name ? (
-          <Link
-            component={RouterLink}
-            to={policyPath(base, name)}
-            aria-label={copy.openPolicy(name)}
-          >
-            {name}
-          </Link>
-        ) : (
-          copy.noPolicy
-        )}
-      </Typography>
+    <Fact label={copy.policy}>
+      <ClusterPolicyChoice
+        clusterId={clusterId}
+        clusterName={clusterName}
+        policy={policy}
+      >
+        <Typography variant="body2" data-testid="om-backup-policy">
+          {data.policy_id && name ? (
+            <Link
+              component={RouterLink}
+              to={policyPath(base, name)}
+              aria-label={copy.openPolicy(name)}
+            >
+              {name}
+            </Link>
+          ) : (
+            copy.noPolicy
+          )}
+        </Typography>
+      </ClusterPolicyChoice>
       {data.policy_id && source && (
         <Line>
           {source === 'OM_SETTING_SOURCE_CLUSTER'
@@ -472,7 +486,10 @@ const BackupPanel = ({
       <PbmFact summary={summary} />
       <StorageFact summary={summary} />
       <LastBackupFact summary={summary} />
-      <ScheduleFact clusterId={summary.cluster_id} />
+      <ScheduleFact
+        clusterId={summary.cluster_id}
+        clusterName={clusterName ?? 'cluster'}
+      />
     </Box>
     {installedElsewhere(summary) && (
       <Alert severity="info" data-testid="om-pbm-elsewhere">

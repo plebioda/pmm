@@ -48,6 +48,21 @@ export const isProject = (scope: OmBackupPolicyScope): boolean =>
 
 const isGlobal = (scope: OmBackupPolicyScope): boolean => scopeId(scope) === '';
 
+/** The scope whose policy a cluster follows without a choice of its own: its project's, else the global one. */
+export const inheritedPolicy = (
+  clusterId: string,
+  scopes: OmBackupPolicyScope[]
+): OmBackupPolicyScope | undefined => {
+  const cluster = scopes.find((scope) => scope.cluster_id === clusterId);
+  const project = scopes.find(
+    (scope) =>
+      isProject(scope) &&
+      cluster !== undefined &&
+      scope.project_id === cluster.project_id
+  );
+  return [project, scopes.find(isGlobal)].find((scope) => scope?.policy);
+};
+
 const usersOf = (
   policyId: string,
   scopes: OmBackupPolicyScope[]

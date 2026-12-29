@@ -22,6 +22,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OmServiceStatus, OmTopologyResponse } from '../types';
@@ -103,6 +104,11 @@ vi.mock('../backupHooks', async (importOriginal) => ({
 
 const { backupSchedule } = vi.hoisted(() => ({
   backupSchedule: { current: undefined as unknown },
+}));
+
+// The policy choice writes through its own hooks; its tests are in ClusterPolicyChoice.test.tsx.
+vi.mock('./components/cluster-backup/ClusterPolicyChoice', () => ({
+  ClusterPolicyChoice: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock('../backupPolicyHooks', async (importOriginal) => ({

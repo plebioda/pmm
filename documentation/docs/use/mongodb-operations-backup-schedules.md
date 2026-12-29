@@ -58,12 +58,19 @@ If someone else changes the policy of one of these clusters or projects while yo
 
 ## Choose the policy of one cluster
 
+A cluster follows the policy of its project, or the global policy if the project has none, unless you choose a policy for the cluster itself.
+
 To choose the policy from the cluster:
 {.power-number}
 
 1. Go to **MongoDB > Operations > Fleet**, select the **Clusters** tab, and click the badge in the cluster's **Backup** column. The cluster's page opens at its **Backup** section.
-2. Click **Backups**, then **Backup schedule**.
-3. Choose the policy in **Backup policy**. The dialog shows each rule and when its next backup is due.
+2. In **Policy**, click **Change**. Only administrators have this button.
+3. Select one of the following:
+    - The choice under **Inherit**: the cluster follows the policy of its project, or the global policy, also after either changes, and has no scheduled backups while neither has a policy
+    - A policy under **Set on this cluster**: the cluster keeps it, whatever its project or the global setting has
+    - **No scheduled backups**: PMM takes no scheduled backups of the cluster, even when its project or the global setting has a policy
+
+**Policy** then shows the cluster's policy, where it comes from, and when its next backup is due. You can also choose the policy in **Backups** → **Backup schedule**, which shows each rule and when its next backup is due.
 
 A policy takes no backup for a time that passed before you chose it. The same applies after a pause ends, and after a rule changes its schedule or is switched on again.
 
@@ -71,7 +78,7 @@ To stop the scheduled backups of one cluster for a while, turn on **Pause schedu
 
 ## Check the scheduled backups
 
-The **Schedule** in the cluster's **Backup** section shows the cluster's policy and when its next scheduled backup is due. If the policy takes no backups of the cluster, the **Schedule** says why. To open the policy on the **Backup policies** page, click its name.
+In the cluster's **Backup** section, **Policy** shows the cluster's policy and when its next scheduled backup is due. If the policy takes no backups of the cluster, the **Policy** says why. To open the policy on the **Backup policies** page, click its name.
 
 The **History** in the **Backup schedule** dialog shows what happened at each time that a backup was due. Times are in the time zone of your browser, which the dialog names:
 
