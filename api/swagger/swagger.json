@@ -42692,6 +42692,12 @@
                         "type": "string",
                         "x-nullable": true,
                         "x-order": 23
+                      },
+                      "waiting_detail": {
+                        "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                        "type": "string",
+                        "x-nullable": true,
+                        "x-order": 24
                       }
                     }
                   },
@@ -42923,6 +42929,12 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 23
+                    },
+                    "waiting_detail": {
+                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "type": "string",
+                      "x-nullable": true,
+                      "x-order": 24
                     }
                   },
                   "x-order": 0
@@ -43638,6 +43650,12 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 23
+                    },
+                    "waiting_detail": {
+                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "type": "string",
+                      "x-nullable": true,
+                      "x-order": 24
                     }
                   },
                   "x-order": 0
@@ -43895,6 +43913,12 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 23
+                    },
+                    "waiting_detail": {
+                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "type": "string",
+                      "x-nullable": true,
+                      "x-order": 24
                     }
                   },
                   "x-order": 0
@@ -44154,6 +44178,12 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 23
+                    },
+                    "waiting_detail": {
+                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "type": "string",
+                      "x-nullable": true,
+                      "x-order": 24
                     }
                   },
                   "x-order": 0
@@ -44401,6 +44431,12 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 23
+                    },
+                    "waiting_detail": {
+                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "type": "string",
+                      "x-nullable": true,
+                      "x-order": 24
                     }
                   },
                   "x-order": 0
@@ -44648,6 +44684,12 @@
                       "type": "string",
                       "x-nullable": true,
                       "x-order": 23
+                    },
+                    "waiting_detail": {
+                      "description": "The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.",
+                      "type": "string",
+                      "x-nullable": true,
+                      "x-order": 24
                     }
                   },
                   "x-order": 0
@@ -45401,6 +45443,14 @@
                     "type": "string"
                   },
                   "x-order": 6
+                },
+                "unread_hosts": {
+                  "description": "The hosts that hold the key and whose members have not answered the check yet.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "x-order": 7
                 }
               }
             }

@@ -1405,6 +1405,21 @@ describe('ConfigurePbmDialog', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the hosts whose backup agents hold it back while it runs', () => {
+    const waiting_detail =
+      'PBM reports that pbm-agent is not ok on node02:27017; start it there or, if a host is gone for good, remove that host from the replica set';
+    useOmOperation.mockReturnValue({
+      data: operation({ status: 'running', version: 5, waiting_detail }, [
+        step('pbm_config_apply', 'succeeded'),
+        step('refresh_backup_state', 'unknown'),
+      ]),
+    });
+    open('op-cfg');
+    expect(screen.getByTestId('om-pbm-configure-waiting')).toHaveTextContent(
+      waiting_detail
+    );
+  });
+
   it("says nothing of another configure's unread members", () => {
     useOmOperation.mockReturnValue({
       data: operation({ status: 'checking', version: 1 }),

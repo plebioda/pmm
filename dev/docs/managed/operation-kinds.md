@@ -312,6 +312,17 @@ describes the code behind it.
   status, is followed by another, at most every 30 s. A read that cannot tell whether PBM
   initialized the storage (`pbm.cluster.storage_not_initialized` null) neither settles the
   refresh nor starts or ends a storage error.
+- **A member that is down** holds the refresh back, also one that has no service in PMM: PBM lists its
+  agent as not ok while the member is in the replica set, and PMM cannot tell a host that is gone from
+  one that still works with the replaced key. The refresh keeps those hosts on its step. It fails with
+  `agents_not_ok`, naming them, when its 10 minutes end. Once the agent runs again, or the member has
+  left the replica set and `pbm status`, a resume scans afresh and succeeds.
+- **What it waits for**: `GetOperation` returns `waiting_detail`, a text that names hosts: while
+  `checking`, for every kind in `pbmAgentKinds`, the members no check scan has read, by the rule of
+  `members_unread` below; while a configure's refresh waits, the hosts of `agents_not_ok`. A release
+  whose check takes longer than a minute says that a member has not answered, or that PMM cannot plan
+  it yet (`Replan` fails). It names no host, as the text speaks of a storage key; an administrator
+  reads the hosts as `unread_hosts` in the release report.
 - **The storage key on the members** (`pbm_storage_key`): a typed key reaches PBM through
   pbm-agent's environment on each member, never through PBM's configuration. The trigger seals
   what the operation does (`planStorageKeys`):
@@ -526,7 +537,8 @@ describes the code behind it.
 
   | State | Reasons |
   |-------|---------|
-  | `checking` | `members_unread`: members with no check reading since the check began, resumed or returned to `checking`, within 5 min, once a check scan begun since has ended; with none read for 2 min, those members whether or not a scan ended |
+  | `checking` | `members_unread`: members with no check reading since the check began, resumed or returned to `checking`, within 5 min, once a check scan begun since has ended; with none read for 1 min, those members whether or not a scan ended |
+  | `applying` | `agents_not_ok`: hosts whose backup agents were not ok in the refresh's last read, once it has waited 1 min |
   | `applied` | `members_unread`: members the configure could not read and no scan has read since; `storage_key_missing`, `storage_key_not_running` |
   | `pending_apply` | `config_unknown`: a configure since the last succeeded one may have reached PBM and never succeeded, with other settings than the applied ones; `storage_change_unfinished`; `storage_key_replaced`: the applied key is not in PMM any more |
   | `cannot_apply` | `storage_not_set`, `credentials_not_set`, `typed_keys_closed`, `not_managed`, `storage_invalid`, `not_renderable`, `storage_path_shared` |
@@ -535,7 +547,7 @@ describes the code behind it.
   | `failed`, `pbm_storage_key` | `storage_key_refused`, `storage_unreachable`, `storage_key_overridden`, `storage_key_leftover`, `put_back_failed`, `write_failed`, `systemd_too_old`, `pbm_busy`, `restore_waiting`, `agent_not_restarted`, `step_running`, `superseded`, `key_ref_missing`, `storage_key_invalid`, `typed_keys_closed`, `no_credentials`, `no_connection`, `no_tmpfs`, `no_mongosh`, `privilege`, `target_unavailable`, `no_outcome`, `invalid_result`, `step_lost` |
   | `failed`, `pbm_config_apply` | `pbm_busy`, `config_refused`, `masked_value`, `resync_refused`, `resync_unknown`, `settings_changed`, `storage_path_shared`, `typed_keys_closed`, `no_connection`, `no_tmpfs`, `no_mongosh`, `privilege`, `target_unavailable`, `no_agent_connected`, `no_outcome`, `invalid_result`, `step_lost` |
   | `failed`, `pbm_fs_check` | `agent_not_running`, `agent_context_unsupported`, `storage_dir_missing`, `storage_dir_not_writable`, `storage_marker_exists`, `storage_not_shared`, `storage_not_readable`, `storage_owner_mismatch`, `storage_check_timed_out`, `storage_check_failed`, `storage_check_mixed`, `storage_members_unchecked`, `storage_directory_not_sealed`, `no_tmpfs`, `privilege`, `target_unavailable`, `no_outcome`, `invalid_result`, `step_lost` |
-  | `failed`, `refresh_backup_state` | `storage_unreachable`, `resync_not_finished`, `config_not_applied`, `state_not_refreshed` |
+  | `failed`, `refresh_backup_state` | `storage_unreachable`, `resync_not_finished`, `config_not_applied`, `agents_not_ok`, `state_not_refreshed` |
   | `failed`, otherwise | `operation_timed_out`; `failed` or `blocked` when PMM has no text for the failed step's reason |
 
 ### `pbm.uninstall`: the backup agent leaves

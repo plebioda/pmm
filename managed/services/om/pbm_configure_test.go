@@ -1009,8 +1009,8 @@ func TestPbmConfigureState(t *testing.T) {
 	assert.Equal(t, op.ID, got.OperationId)
 	assert.Empty(t, got.Reason, "no scan has ended yet")
 
-	_, err := db.Exec("UPDATE om_operations SET created_at = now() - interval '1 minute', "+
-		"rescan_requested_at = now() - interval '1 minute' WHERE id = $1", op.ID)
+	_, err := db.Exec("UPDATE om_operations SET created_at = now() - interval '50 seconds', "+
+		"rescan_requested_at = now() - interval '50 seconds' WHERE id = $1", op.ID)
 	require.NoError(t, err)
 	reader.facts[f.memberIDs[0]], reader.at[f.memberIDs[0]] = map[string]any{factAgentElevation: elevationRoot}, time.Now().Add(-2*time.Minute)
 	reader.facts[f.memberIDs[1]], reader.at[f.memberIDs[1]] = map[string]any{factAgentElevation: elevationRoot}, time.Now().Add(-time.Hour)
@@ -1055,7 +1055,7 @@ func TestPbmConfigureState(t *testing.T) {
 	}))
 	got = state()
 	assert.Empty(t, got.Reason, "a return to checking waits for a new scan")
-	_, err = db.Exec("UPDATE om_operations SET rescan_requested_at = now() - interval '1 minute' WHERE id = $1", op.ID)
+	_, err = db.Exec("UPDATE om_operations SET rescan_requested_at = now() - interval '50 seconds' WHERE id = $1", op.ID)
 	require.NoError(t, err)
 	reader.at[f.memberIDs[0]] = time.Now().Add(-90 * time.Second)
 	reader.at[f.memberIDs[1]] = time.Now().Add(-2 * time.Minute)
@@ -1785,6 +1785,8 @@ func TestPbmFailureConfigureTexts(t *testing.T) {
 		pbmReasonConfigNotApplied:   "PBM's configuration on the cluster does not match what PMM applied",
 		pbmReasonStateNotRefreshed:  "PBM was configured, but the backup state could not be refreshed",
 		pbmReasonStorageUnreachable: "the backup agents on node-a:27018 cannot reach the storage",
+		pbmReasonAgentsNotOk: "PBM was configured, but PBM reports that pbm-agent is not ok on node-a:27018; start it there or, " +
+			"if a host is gone for good, remove that host from the replica set, then resume",
 	} {
 		t.Run(code, func(t *testing.T) {
 			ref := pbmStepRef{Reason: code, Nodes: []string{"node-a:27018"}, NotInitialized: true}
@@ -1804,6 +1806,19 @@ func TestPbmFailureConfigureTexts(t *testing.T) {
 		assert.Equal(t, bucket, pbmReasonDetail(ref, pbmConfigureKind, storage(storageTypeS3Compatible)))
 		assert.Equal(t, "PBM could not initialize the storage (the directory may be missing or not writable); fix the storage, then resume",
 			pbmReasonDetail(ref, pbmConfigureKind, storage(storageTypeFilesystem)), "filesystem storage has no bucket")
+	})
+
+	t.Run("a member without a running backup agent is named", func(t *testing.T) {
+		t.Parallel()
+		db := parallelTestDB(t)
+		f := newConfigureFixture(t, db, defaultPBMVersion)
+		op := f.configure(t, &omv1.UpdateBackupStorageRequest{Storage: pmmStorageProto, Credentials: canaryCredentials})
+		member := pbmParamsOf(op).Members[0]
+		op.Status, op.ErrorCode = models.OmOperationFailed, new(pbmReasonAgentMissing)
+		op.ErrorFields = encodeJSON(checkFailureFields{Path: member.MemberID})
+		detail, _ := pbmFailure(db.Querier, f.svc.l, op)
+		require.NotNil(t, detail)
+		assert.Equal(t, "the member on "+member.Host+" has no running backup agent installed by PMM; start pbm-agent there, then try again", *detail)
 	})
 
 	t.Run("checking codes", func(t *testing.T) {

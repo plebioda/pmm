@@ -66,7 +66,7 @@ const (
 	pbmConfigureFailed           = "failed"
 )
 
-// pbmReasonMembersUnread is why a checking or applied configure state names members PMM has not read.
+// pbmReasonMembersUnread is why a checking operation or an applied configure state names members PMM has not read.
 const pbmReasonMembersUnread = "members_unread"
 
 // pbmReasonConfigUnknown is why settings wait to be applied though they may be the ones PMM applied last.
@@ -208,26 +208,32 @@ func pbmConfigureReopenOnResume(q *reform.Querier, op *models.OmOperation) ([]St
 
 // pbmRefreshFailedOnStorage reports whether a configure's newest refresh failed with storage_unreachable.
 func pbmRefreshFailedOnStorage(q *reform.Querier, op *models.OmOperation) (bool, error) {
+	stepStatus, ref, err := pbmLatestRefresh(q, op)
+	return stepStatus == models.OmStepFailed && ref.Reason == pbmReasonStorageUnreachable, err
+}
+
+// pbmLatestRefresh returns the status and the reference of a configure's newest refresh, or empty values when none began.
+func pbmLatestRefresh(q *reform.Querier, op *models.OmOperation) (models.OmStepStatus, pbmStepRef, error) {
 	var stepStatus models.OmStepStatus
 	var result []byte
 	err := q.QueryRow(
 		"SELECT status, result FROM om_operation_steps WHERE operation_id = $1 AND step = $2 ORDER BY attempt DESC LIMIT 1",
 		op.ID, pbmRefreshStep).Scan(&stepStatus, &result)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return "", pbmStepRef{}, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("%s %s: failed to read the refresh step: %w", op.Kind, op.ID, err)
-	}
-	if stepStatus != models.OmStepFailed || len(result) == 0 {
-		return false, nil
+		return "", pbmStepRef{}, fmt.Errorf("%s %s: failed to read the refresh step: %w", op.Kind, op.ID, err)
 	}
 	var ref pbmStepRef
+	if len(result) == 0 {
+		return stepStatus, ref, nil
+	}
 	err = json.Unmarshal(result, &ref)
 	if err != nil {
-		return false, fmt.Errorf("%s %s: failed to read the refresh step: %w", op.Kind, op.ID, err)
+		return "", pbmStepRef{}, fmt.Errorf("%s %s: failed to read the refresh step: %w", op.Kind, op.ID, err)
 	}
-	return ref.Reason == pbmReasonStorageUnreachable, nil
+	return stepStatus, ref, nil
 }
 
 // pbmLatestStepSucceeded reports whether the newest attempt of an operation's step succeeded.
@@ -1213,8 +1219,7 @@ func pbmConfigureState(
 	return out, nil
 }
 
-// pbmOpenConfigureCause sets why an open configure is where it is: the members its check has not read while checking,
-// and the code and text it failed with.
+// pbmOpenConfigureCause sets why an open configure is where it is: what it waits for, or the code and text it failed with.
 func pbmOpenConfigureCause(
 	ctx context.Context, q *reform.Querier, l *logrus.Entry, reader factObservationReader, op *models.OmOperation,
 	out *omv1.PbmConfigureState,
@@ -1227,38 +1232,41 @@ func pbmOpenConfigureCause(
 		}
 		return nil
 	}
-	if op.Status != models.OmOperationChecking {
-		return nil
-	}
-	hosts, err := pbmCheckUnread(ctx, reader, op, time.Now())
-	if err != nil {
-		return err
-	}
-	if len(hosts) > 0 {
-		out.Reason = pbmReasonMembersUnread
-		out.Detail = fmt.Sprintf("PMM has not read the members on %s yet; check that their pmm-agents are connected",
-			pbmNamedHosts(hosts))
-	}
-	return nil
+	var err error
+	out.Reason, out.Detail, err = pbmWaitingOf(ctx, q, reader, op, time.Now())
+	return err
 }
 
-// pbmCheckUnread returns the hosts of a checking configure's members with no reading within its facts' max age and
+// pbmCheckUnread returns the hosts of a checking operation's members with no reading within its facts' max age and
 // since the check began, resumed or returned to checking, once a check scan begun since then has ended.
 func pbmCheckUnread(ctx context.Context, reader factObservationReader, op *models.OmOperation, now time.Time) ([]string, error) {
-	since := op.CreatedAt
-	if op.RescanRequestedAt != nil {
-		since = *op.RescanRequestedAt
+	var members []pbmMember
+	for _, member := range pbmParamsOf(op).Members {
+		if member.HostStep {
+			members = append(members, member)
+		}
 	}
+	return checkUnread(ctx, reader, op, members, now)
+}
+
+// checkingSince returns when an operation's check began, resumed or was asked for again.
+func checkingSince(op *models.OmOperation) time.Time {
+	if op.RescanRequestedAt != nil {
+		return *op.RescanRequestedAt
+	}
+	return op.CreatedAt
+}
+
+// checkUnread returns the hosts of the members that pbmCheckUnread's rule finds unread.
+func checkUnread(ctx context.Context, reader factObservationReader, op *models.OmOperation, members []pbmMember, now time.Time) ([]string, error) {
+	since := checkingSince(op)
 	oldest := now.Add(-pbmFactMaxAge)
 	if since.After(oldest) {
 		oldest = since
 	}
 	var hosts []string
 	scanned := false
-	for _, member := range pbmParamsOf(op).Members {
-		if !member.HostStep {
-			continue
-		}
+	for _, member := range members {
 		facts, collectedAt, err := reader.Observation(ctx, subjectKindMember, member.MemberID, op.Kind+"_check")
 		if err != nil {
 			return nil, fmt.Errorf("failed to read the check of member %s: %w", member.MemberID, err)

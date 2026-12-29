@@ -552,6 +552,14 @@ export const ConfigurePbmDialog = ({
                   {unread}
                 </Alert>
               )}
+              {running && operation?.waiting_detail && (
+                <Alert
+                  severity="warning"
+                  data-testid="om-pbm-configure-waiting"
+                >
+                  {operation.waiting_detail}
+                </Alert>
+              )}
             </Stack>
           )}
 

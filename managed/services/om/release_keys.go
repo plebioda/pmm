@@ -601,6 +601,8 @@ var releaseKeyTexts = map[string]string{
 	pbmReasonStepRunning:      "another step still works on the storage key there",
 	pbmReasonSuperseded: "a later change of the storage key already ran there, or the clock of the PMM Extensions server or of the host is wrong; " +
 		"check both clocks",
+	pbmReasonClusterUnreadable:  "PMM could not reach the cluster's primary; check that mongod runs on the members",
+	restoreFindingNoPrimary:     "the replica set has no primary; check that mongod runs on the members",
 	pbmReasonPbmBusy:            "PBM is running another operation on the cluster",
 	pbmReasonPutBackFailed:      "PMM could not put the previous storage key back there",
 	pbmReasonKeyLeftover:        "a copy of a storage key could not be removed there",
@@ -677,6 +679,34 @@ func releaseCheckFailure(code string) string {
 	default:
 		return "The check before the release did not pass. Resume to check again" + keep
 	}
+}
+
+// releaseReasonPlanPending is why a release's check goes on though every member it needs has answered.
+const releaseReasonPlanPending = "plan_pending"
+
+// releaseUnread returns the hosts that hold the storage key and whose members a release's check still waits for, once it waited
+// for long.
+func releaseUnread(ctx context.Context, reader factObservationReader, op *models.OmOperation, now time.Time) ([]string, error) {
+	params := releaseParamsOf(op)
+	if !params.removesKeys() || now.Sub(checkingSince(op)) < pbmCheckSilentWait {
+		return nil, nil
+	}
+	return checkUnread(ctx, reader, op, params.Keys.Holders, now)
+}
+
+// releaseWaitingOf returns the code and the text of what a release's check waits for once it waited for long, without the hosts
+// that hold the storage key, as viewers read it.
+func releaseWaitingOf(ctx context.Context, reader factObservationReader, op *models.OmOperation, now time.Time) (string, string, error) {
+	if now.Sub(checkingSince(op)) < pbmCheckSilentWait {
+		return "", "", nil
+	}
+	hosts, err := releaseUnread(ctx, reader, op, now)
+	if err == nil && len(hosts) > 0 {
+		return pbmReasonMembersUnread, "Cannot remove the storage key yet: a member has not answered. Bring its host back, or cancel this " +
+			"release and start again with the key kept.", nil
+	}
+	return releaseReasonPlanPending, "PMM cannot find out yet what this release has to do on the hosts, and keeps trying. Check that " +
+		"PMM Extensions runs and that PMM Server can reach it.", err
 }
 
 // releaseCheckHosts returns the hosts for which the check before a release stopped it.
@@ -759,7 +789,7 @@ func (s *Service) GetReleasePlan(ctx context.Context, req *omv1.GetReleasePlanRe
 }
 
 // GetReleaseReport returns what a release does, or did, with the storage key on the members.
-func (s *Service) GetReleaseReport(_ context.Context, req *omv1.GetReleaseReportRequest) (*omv1.GetReleaseReportResponse, error) {
+func (s *Service) GetReleaseReport(ctx context.Context, req *omv1.GetReleaseReportRequest) (*omv1.GetReleaseReportResponse, error) {
 	if !models.IsUUID(req.GetOperationId()) {
 		return nil, status.Error(codes.NotFound, "release not found")
 	}
@@ -785,6 +815,14 @@ func (s *Service) GetReleaseReport(_ context.Context, req *omv1.GetReleaseReport
 			}
 			slices.Sort(resp.FailedHosts)
 			resp.FailedHosts = slices.Compact(resp.FailedHosts)
+		}
+		if op.Status == models.OmOperationChecking && s.pbmFactReader != nil {
+			readCtx, cancel := context.WithTimeout(ctx, pbmWaitingReadWait)
+			defer cancel()
+			resp.UnreadHosts, err = releaseUnread(readCtx, s.pbmFactReader, op, time.Now())
+			if err != nil {
+				s.l.WithField("operation_id", op.ID).WithError(err).Debug("failed to read which hosts the release waits for")
+			}
 		}
 		return resp, nil
 	}

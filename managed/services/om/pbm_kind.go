@@ -47,9 +47,9 @@ const pbmDeadline = 30 * time.Minute
 // pbmFactMaxAge bounds how old a member's readiness fact may be before it reads as missing.
 const pbmFactMaxAge = 5 * time.Minute
 
-// pbmCheckSilentWait is how long a configure's check waits with no member read since it began, resumed or returned to
+// pbmCheckSilentWait is how long an operation's check waits with no member read since it began, resumed or returned to
 // checking before it names its unread members whether or not a scan ended.
-const pbmCheckSilentWait = 2 * time.Minute
+const pbmCheckSilentWait = time.Minute
 
 // Step phases and names; run steps target the replica set, member steps one data-bearing member.
 const (
