@@ -240,7 +240,7 @@ A healthy cluster can still be close to a problem. To catch it early, click **Sh
 
 ### Check backups across the fleet
 
-For each managed cluster, the **Backup** column shows one badge. **Active** means that PBM is configured and its storage holds at least one backup. **Configured** means that PBM is configured, but its storage has no backup yet. If something needs your attention, such as a restore, backup settings that PBM doesn't have yet, or a failed scheduled backup, the badge shows that instead.
+For each managed cluster, the **Backup** column shows one badge. **Active** means that PBM is configured and its storage holds at least one backup. **Configured** means that PBM is configured, but its storage has no backup yet. **No scheduled backups** means that PBM is configured, but no backup policy takes backups of the cluster, and **Backups paused** that its scheduled backups are paused. If something needs your attention, such as a restore, backup settings that PBM doesn't have yet, or a failed scheduled backup, the badge shows that instead.
 
 To see the details and act on them, click the badge. The cluster's page opens at its [**Backup** section](#back-up-the-cluster).
 

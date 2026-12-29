@@ -46,6 +46,20 @@ describe('fleetBackupState', () => {
   it.each([
     [{ backup_count: 2 }, 'active'],
     [{ backup_count: 0 }, 'read'],
+    [{ schedule: { state: 'BACKUP_SCHEDULE_STATE_NO_POLICY' } }, 'unscheduled'],
+    [
+      { backup_count: 0, schedule: { state: 'BACKUP_SCHEDULE_STATE_PAUSED' } },
+      'unscheduled',
+    ],
+    [{ schedule: { state: 'BACKUP_SCHEDULE_STATE_HELD' } }, 'active'],
+    [{ schedule: null }, 'active'],
+    [
+      {
+        state: 'not_configured',
+        schedule: { state: 'BACKUP_SCHEDULE_STATE_NOT_CONFIGURED' },
+      },
+      'not_configured',
+    ],
     [{ state: 'not_configured', backup_count: 3 }, 'not_configured'],
     [{ state: 'later' }, 'unknown'],
   ] as [Partial<OmPbmSummary>, string][])('reads %o as %s', (over, state) => {
@@ -54,6 +68,12 @@ describe('fleetBackupState', () => {
 
   it('has no state for a cluster without a summary', () => {
     expect(fleetBackupState(undefined)).toBeUndefined();
+  });
+
+  it('offers No scheduled backups after the PBM problems and before Configured', () => {
+    expect(
+      FLEET_BACKUP_STATE_OPTIONS.map(({ value }) => value).slice(-3)
+    ).toEqual(['unscheduled', 'read', 'active']);
   });
 
   it('offers Active last, after every other state', () => {
@@ -95,8 +115,20 @@ describe('fleetBackupBadge', () => {
     [
       'with its scheduled backups paused',
       { schedule: { state: 'BACKUP_SCHEDULE_STATE_PAUSED' } },
-      'Active',
-      'success',
+      'Backups paused',
+      'default',
+    ],
+    [
+      'that no policy backs up',
+      { schedule: { state: 'BACKUP_SCHEDULE_STATE_NO_POLICY' } },
+      'No scheduled backups',
+      'warning',
+    ],
+    [
+      'whose policy is off',
+      { schedule: { state: 'BACKUP_SCHEDULE_STATE_POLICY_OFF' } },
+      'No scheduled backups',
+      'warning',
     ],
   ] as [string, Partial<OmPbmSummary>, string, string][])(
     'badges a cluster %s',
@@ -129,6 +161,14 @@ describe('fleetBackupBadge', () => {
         configure: { state: 'applying', operation_id: 'op-2' },
       })
     ).toMatchObject({ label: 'Applying' });
+  });
+
+  it('says why no backup of the cluster is scheduled', () => {
+    expect(
+      badge({ schedule: { state: 'BACKUP_SCHEDULE_STATE_NO_POLICY' } }).title
+    ).toBe(
+      'This cluster has no backup policy, so PMM takes no scheduled backups of it.'
+    );
   });
 
   it('says why PBM could not be read', () => {

@@ -308,7 +308,7 @@ describe('FleetClustersTab', () => {
         installed_by_operations: true,
         backup_owner: 'operations',
         configure: { state: 'applied', operation_id: 'op-1' },
-        schedule: { state: 'BACKUP_SCHEDULE_STATE_PAUSED' },
+        schedule: { state: 'BACKUP_SCHEDULE_STATE_ACTIVE' },
       },
     ];
     renderPage();

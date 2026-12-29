@@ -16,7 +16,7 @@
  */
 
 import type { ChipProps } from '@mui/material';
-import { scheduleChips } from '../../../backupSchedule';
+import { SCHEDULE_STATE_TEXT, scheduleChips } from '../../../backupSchedule';
 import {
   PBM_STATE_COLOR,
   PBM_STATE_LABEL,
@@ -25,22 +25,43 @@ import {
 } from '../../../constants';
 import { pbmConfigureReason } from '../../../pbmHooks';
 import { restoreChips } from '../../../restores';
-import type { OmOperation, OmPbmState, OmPbmSummary } from '../../../types';
+import type {
+  OmBackupScheduleState,
+  OmOperation,
+  OmPbmState,
+  OmPbmSummary,
+} from '../../../types';
 import { Messages } from '../../FleetClustersTab.messages';
 
 const TEXT = Messages.backup;
 
-/** A managed cluster's backup state on the Fleet: PBM's own, or Active once PBM is configured and has a backup in storage. */
-export type FleetBackupState = OmPbmState | 'active';
+/**
+ * A managed cluster's backup state on the Fleet: PBM's own; once PBM is configured, unscheduled while no policy
+ * takes backups of it, else Active once its storage has a backup.
+ */
+export type FleetBackupState = OmPbmState | 'unscheduled' | 'active';
 
 /** Worst first: the order the Backup filter offers and the Backup column sorts by. */
 const FLEET_BACKUP_STATE_ORDER: FleetBackupState[] = [
-  ...PBM_STATE_ORDER,
+  ...PBM_STATE_ORDER.flatMap((state): FleetBackupState[] =>
+    state === 'read' ? ['unscheduled', state] : [state]
+  ),
   'active',
 ];
 
 const stateLabel = (state: FleetBackupState): string =>
-  state === 'active' ? TEXT.active : PBM_STATE_LABEL[state];
+  state === 'active'
+    ? TEXT.active
+    : state === 'unscheduled'
+      ? TEXT.unscheduled
+      : PBM_STATE_LABEL[state];
+
+/** Schedule states in which backups run, are held only for a restore, or could not be told. */
+const SCHEDULED: OmBackupScheduleState[] = [
+  'BACKUP_SCHEDULE_STATE_ACTIVE',
+  'BACKUP_SCHEDULE_STATE_HELD',
+  'BACKUP_SCHEDULE_STATE_UNSPECIFIED',
+];
 
 export const FLEET_BACKUP_STATE_OPTIONS = FLEET_BACKUP_STATE_ORDER.map(
   (state) => ({ value: state, label: stateLabel(state) })
@@ -54,7 +75,13 @@ export const fleetBackupState = (
     return undefined;
   }
   const state = summary.state in PBM_STATE_LABEL ? summary.state : 'unknown';
-  return state === 'read' && summary.backup_count > 0 ? 'active' : state;
+  if (state !== 'read') {
+    return state;
+  }
+  if (summary.schedule && !SCHEDULED.includes(summary.schedule.state)) {
+    return 'unscheduled';
+  }
+  return summary.backup_count > 0 ? 'active' : state;
 };
 
 /** A state's sort rank, worst first. */
@@ -102,6 +129,20 @@ export const fleetBackupBadge = (
   switch (state) {
     case 'active':
       return { label: stateLabel(state), color: 'success' };
+    case 'unscheduled': {
+      const why = summary.schedule?.state ?? 'BACKUP_SCHEDULE_STATE_NO_POLICY';
+      return why === 'BACKUP_SCHEDULE_STATE_PAUSED'
+        ? {
+            label: TEXT.paused,
+            color: 'default',
+            title: SCHEDULE_STATE_TEXT[why],
+          }
+        : {
+            label: stateLabel(state),
+            color: 'warning',
+            title: SCHEDULE_STATE_TEXT[why],
+          };
+    }
     case 'read':
       return { label: stateLabel(state), color: 'info', title: TEXT.noBackup };
     case 'unreadable':

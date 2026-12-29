@@ -159,6 +159,8 @@ export const Messages = {
   updateAvailable: 'Update available',
   backup: {
     active: 'Active',
+    unscheduled: 'No scheduled backups',
+    paused: 'Backups paused',
     noBackup: 'PBM is configured, and its storage has no backup yet.',
     stale: 'Stale',
     staleTitle:
