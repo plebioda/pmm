@@ -90,6 +90,12 @@ export const Messages = {
     actions: (host: string) => `Actions for ${host}`,
     openDashboards: 'Open in PMM dashboards',
   },
+  backup: {
+    title: 'Backup',
+    caption: 'Percona Backup for MongoDB',
+    notManaged:
+      'Operations backs up only the clusters it manages. Start managing this cluster to back it up from here.',
+  },
   glance: {
     title: (type: string) => `${type} at a glance`,
     illustration: 'Cluster members',

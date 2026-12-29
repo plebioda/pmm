@@ -31,6 +31,7 @@ import { useClusterOperations } from '../components/ClusterOperations';
 import { EmptyState } from '../components/EmptyState';
 import { OmError } from '../components/OmError';
 import { ReadableTheme } from '../components/ReadableTheme';
+import { RowDialogHost } from '../components/RowDialogHost';
 import { SnapshotBar } from '../components/SnapshotBar';
 import { WINDOWED_RUN_LIMIT } from '../inventory';
 import {
@@ -45,6 +46,7 @@ import { useOmBase } from '../useOmBase';
 import { restartPendingFindings } from './ClusterDetails.attention';
 import { Messages } from './ClusterDetails.messages';
 import { AtAGlance } from './components/at-a-glance';
+import { ClusterBackup } from './components/cluster-backup';
 import { ClusterHeader } from './components/cluster-header';
 import { ClusterTrends } from './components/cluster-trends';
 import { EventsTable } from './components/events-table';
@@ -154,6 +156,7 @@ const ClusterDetails = ({
           recommendations={recommendations}
         />
       </Box>
+      <ClusterBackup cluster={cluster} />
       <MembersTable
         cluster={cluster}
         metrics={metrics.data?.members}
@@ -167,7 +170,7 @@ const ClusterDetails = ({
 };
 
 /** One cluster, read out of the same snapshot the Fleet list shows. */
-export const ClusterDetailsPage = () => {
+const ClusterDetailsRead = () => {
   const { clusterId } = useParams();
   const base = useOmBase();
   const { data, isPending, isError, error } = useOmTopology();
@@ -200,12 +203,19 @@ export const ClusterDetailsPage = () => {
   }
 
   return (
-    <ReadableTheme>
-      <ClusterDetails
-        cluster={cluster}
-        clusters={clusters}
-        snapshot={data.snapshot}
-      />
-    </ReadableTheme>
+    <ClusterDetails
+      cluster={cluster}
+      clusters={clusters}
+      snapshot={data.snapshot}
+    />
   );
 };
+
+/** The cluster page, whose backup dialogs outlive the details a failed snapshot read replaces. */
+export const ClusterDetailsPage = () => (
+  <ReadableTheme>
+    <RowDialogHost>
+      <ClusterDetailsRead />
+    </RowDialogHost>
+  </ReadableTheme>
+);

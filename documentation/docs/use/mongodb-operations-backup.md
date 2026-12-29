@@ -5,7 +5,7 @@
 
 Use Operations for MongoDB to take a backup of a managed MongoDB cluster on demand, check the backups in its storage, and delete the ones you no longer need. To take backups on a schedule, see [Schedule backups of managed MongoDB clusters](mongodb-operations-backup-schedules.md). PMM runs Percona Backup for MongoDB (PBM) on the cluster's own hosts to do this.
 
-This page covers clusters that show **Managed** next to their name on **MongoDB > Operations > Fleet**. To bring a cluster back to one of its backups, see [Restore managed MongoDB clusters](mongodb-operations-restore.md). For the backups that you start from the **Backup** page, see [Back up and restore](../backup/index.md).
+This page covers clusters that show **Managed** next to their name on **MongoDB > Operations > Fleet**. Its steps use the **Backup** column on the **Clusters** tab, and the **Backup** section of a [cluster's details page](mongodb-operations.md#back-up-the-cluster) has the same controls. To bring a cluster back to one of its backups, see [Restore managed MongoDB clusters](mongodb-operations-restore.md). For the backups that you start from the **Backup** page, see [Back up and restore](../backup/index.md).
 
 ## Prerequisites
 

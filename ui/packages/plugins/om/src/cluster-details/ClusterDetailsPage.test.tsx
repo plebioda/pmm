@@ -77,6 +77,41 @@ vi.mock('../operationHooks', async (importActual) => ({
   useOmOperations: () => ({ data: [] }),
 }));
 
+const { pbmSummaries, pbmFailed } = vi.hoisted(() => ({
+  pbmSummaries: { current: [] as unknown[] },
+  pbmFailed: { current: false },
+}));
+
+vi.mock('../pbmHooks', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useClusterPbmSummaries: () => ({
+    data: pbmSummaries.current,
+    isError: pbmFailed.current,
+  }),
+}));
+
+// Back up now reads the settings once its menu opens; they stay pending here.
+vi.mock('../settingsHooks', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useOmSettings: () => ({ isPending: true, isError: false }),
+}));
+
+// A stand-in for the configure dialog, which would read the server.
+vi.mock('../components/ConfigurePbmDialog', () => ({
+  ConfigurePbmDialog: ({
+    clusterName,
+    onClose,
+  }: {
+    clusterName: string | null;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" aria-label={`Configure PBM on ${clusterName}`}>
+      <button onClick={onClose}>Close</button>
+    </div>
+  ),
+  ConfigurePbmProgress: () => null,
+}));
+
 const loaded = (data: OmTopologyResponse) =>
   useOmTopology.mockReturnValue({
     data,
@@ -183,24 +218,25 @@ const estate = () =>
     },
   ]);
 
+const page = (clusterId: string) => (
+  <MemoryRouter initialEntries={[`/operations/clusters/${clusterId}`]}>
+    <Routes>
+      <Route
+        path="/operations/clusters/:clusterId"
+        element={
+          <>
+            <ClusterDetailsPage />
+            <LocationProbe />
+          </>
+        }
+      />
+      <Route path="*" element={<LocationProbe />} />
+    </Routes>
+  </MemoryRouter>
+);
+
 const renderPage = (clusterId: string) =>
-  render(
-    <MemoryRouter initialEntries={[`/operations/clusters/${clusterId}`]}>
-      <Routes>
-        <Route
-          path="/operations/clusters/:clusterId"
-          element={
-            <>
-              <ClusterDetailsPage />
-              <LocationProbe />
-            </>
-          }
-        />
-        <Route path="*" element={<LocationProbe />} />
-      </Routes>
-    </MemoryRouter>,
-    { wrapper: PmmTheme }
-  );
+  render(page(clusterId), { wrapper: PmmTheme });
 
 const memberRows = () =>
   within(screen.getByTestId('om-members-section'))
@@ -210,6 +246,8 @@ const memberRows = () =>
 describe('ClusterDetailsPage', () => {
   beforeEach(() => {
     loaded(estate());
+    pbmSummaries.current = [];
+    pbmFailed.current = false;
     withMetrics(readings());
     withTrends();
     useOmInventoryServices.mockReturnValue({ data: [] });
@@ -774,6 +812,116 @@ describe('ClusterDetailsPage', () => {
       expect(tile('Last successful backup')).toHaveTextContent(
         'No PBM backup foundPITR continuous'
       );
+    });
+  });
+
+  describe('backup', () => {
+    const managed = () =>
+      loaded(
+        topology([
+          {
+            env_name: 'production',
+            clusters: [
+              replicaSetCluster({
+                id: 'rs-id',
+                managed: true,
+                om_cluster_id: 'c-rs',
+              }),
+            ],
+          },
+        ])
+      );
+    const summary = {
+      cluster_id: 'c-rs',
+      state: 'read',
+      reason: '',
+      storage_type: 's3',
+      backup_count: 2,
+      stale: false,
+      read_at: '2026-12-29T10:00:00Z',
+      installed_by_operations: true,
+      backup_owner: 'operations',
+      configure: { state: 'applied', operation_id: 'op-1' },
+    };
+    const section = () => screen.getByTestId('om-cluster-backup');
+    const openActions = () =>
+      fireEvent.click(
+        within(section()).getByRole('button', {
+          name: 'Backup actions for reporting',
+        })
+      );
+
+    it('shows a managed cluster its backup state, its backups and its actions', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      renderPage('rs-id');
+
+      expect(within(section()).getByTestId('om-pbm-state')).toHaveTextContent(
+        'Configured'
+      );
+      expect(
+        within(section()).getByRole('button', {
+          name: 'Backups of reporting (2)',
+        })
+      ).toBeInTheDocument();
+      openActions();
+      expect(
+        screen.getByRole('menuitem', { name: 'Back up now' })
+      ).toBeInTheDocument();
+    });
+
+    it('tells a monitored cluster that only managed clusters are backed up', () => {
+      pbmSummaries.current = [summary];
+      renderPage('rs-id');
+
+      expect(section()).toHaveTextContent(
+        'Operations backs up only the clusters it manages.'
+      );
+      expect(within(section()).queryByTestId('om-pbm-state')).toBeNull();
+    });
+
+    it('marks the state loading before the summary arrives', () => {
+      managed();
+      renderPage('rs-id');
+
+      expect(
+        within(section()).getByLabelText(/^Loading backup state/)
+      ).toBeInTheDocument();
+    });
+
+    it('marks the state unavailable when the summary cannot be read', () => {
+      managed();
+      pbmFailed.current = true;
+      renderPage('rs-id');
+
+      expect(
+        within(section()).getByLabelText(/^Backup state unavailable/)
+      ).toBeInTheDocument();
+    });
+
+    it('keeps a backup dialog open when a failed snapshot read replaces the details', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      const { rerender } = renderPage('rs-id');
+      openActions();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Configure PBM' }));
+      expect(
+        screen.getByRole('dialog', { name: 'Configure PBM on reporting' })
+      ).toBeInTheDocument();
+
+      useOmTopology.mockReturnValue({
+        isPending: false,
+        isError: true,
+        error: new Error('boom'),
+      });
+      rerender(page('rs-id'));
+
+      expect(
+        screen.getByText('Could not load the cluster')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('dialog', { name: 'Configure PBM on reporting' })
+      ).toBeInTheDocument();
     });
   });
 
