@@ -97,7 +97,7 @@ func pbmWaitingOf(ctx context.Context, q *reform.Querier, reader factObservation
 	case op.Status == models.OmOperationChecking && slices.Contains(pbmAgentKinds, op.Kind):
 		hosts, answered, err := pbmCheckUnread(ctx, reader, op, now)
 		if err != nil {
-			return operationWait{}, err
+			return operationWait{Reason: waitReasonReadFailed}, err
 		}
 		if !answered {
 			return operationWait{Reason: waitReasonUnanswered}, nil
@@ -142,8 +142,10 @@ func (w operationWait) pbmCheckTimeoutText() string {
 	case pbmReasonMembersUnread:
 		return fmt.Sprintf("%s: PMM could not read the members on %s; check that their pmm-agents are connected, then try again",
 			ended, pbmNamedHosts(w.Hosts))
+	case waitReasonReadFailed:
+		return ended + ": PMM could not read what the members answered; check that PMM Extensions runs and that PMM Server can reach it, then try again"
 	}
-	return ended + "; check that PMM Extensions runs and that PMM Server can reach it, then try again"
+	return ended + "; try again"
 }
 
 // checkTimeoutWait returns what an operation's check last waited for when it ran out of time, nil for any other operation.

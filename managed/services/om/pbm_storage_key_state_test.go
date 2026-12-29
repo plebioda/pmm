@@ -458,7 +458,7 @@ func TestConfigurePlanSaysWhichMembersGetTheSameKeyAgain(t *testing.T) {
 	require.True(t, ok)
 	b := member.Host
 	again := func(host string) string {
-		return "PMM stores the keys again on " + host + " for pbm-agent and restarts pbm-agent there, one member at a time. They are not written to PBM's configuration."
+		return "PMM stores the keys on " + host + " for pbm-agent and restarts pbm-agent there, one member at a time. They are not written to PBM's configuration."
 	}
 	unsure := func(host string) string {
 		return "PMM does not know whether the keys are in place on " + host + ". Where they are not, it stores them again and restarts pbm-agent."
@@ -488,6 +488,8 @@ func TestConfigurePlanSaysWhichMembersGetTheSameKeyAgain(t *testing.T) {
 		"in place":                       {facts: keyInPlace(keyRef), at: scannedAt},
 		"missing":                        {facts: hostKeyFacts("absent", "absent"), at: scannedAt, want: []string{again(b)}},
 		"not used by pbm-agent":          {facts: hostKeyFacts(keyRef, "absent", storageKeyItemCredential), at: scannedAt, want: []string{again(b)}},
+		"without the unit drop-in":       {facts: hostKeyFacts(keyRef, keyRef, storageKeyItemCredential, storageKeyItemVariables), at: scannedAt, want: []string{again(b)}},
+		"an older scan without it":       {facts: hostKeyFacts(keyRef, keyRef, storageKeyItemCredential, storageKeyItemVariables), at: time.Now().Add(-time.Minute)},
 		"a replaced key beside it":       {facts: left, at: scannedAt, want: []string{again(b)}},
 		"a scan that cannot be read":     {err: errConnectionReset, want: []string{unsure(b)}},
 		"a scan that could not tell":     {facts: map[string]any{factPbmHostStorageKeyItems: nil}, at: scannedAt, want: []string{unsure(b)}},

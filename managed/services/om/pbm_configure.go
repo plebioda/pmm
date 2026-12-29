@@ -106,7 +106,7 @@ const (
 	pbmImpactPrefix   = "The storage path of this cluster was fixed at its first backup; the path template and a rename do not change it."
 	pbmImpactKeys     = "PMM stores the keys on each member for pbm-agent and restarts pbm-agent there, one member at a time. They " +
 		"are not written to PBM's configuration."
-	pbmImpactKeysAgain = "PMM stores the keys again on %s for pbm-agent and restarts pbm-agent there, one member at a time. They are not " +
+	pbmImpactKeysOnHosts = "PMM stores the keys on %s for pbm-agent and restarts pbm-agent there, one member at a time. They are not " +
 		"written to PBM's configuration."
 	pbmImpactKeysUnsure = "PMM does not know whether the keys are in place on %s. Where they are not, it stores them again and restarts " +
 		"pbm-agent."
@@ -1053,13 +1053,14 @@ func (s *Service) storedKeyImpact(ctx context.Context, params pbmParams, now tim
 		switch {
 		case i < 0 || key.members[i].state == omv1.MemberStorageKeyState_MEMBER_STORAGE_KEY_STATE_NOT_KNOWN || key.members[i].unknownSince != nil:
 			unsure = append(unsure, member.Host)
-		case key.members[i].state != omv1.MemberStorageKeyState_MEMBER_STORAGE_KEY_STATE_IN_PLACE || key.members[i].replacedLeft:
+		case key.members[i].state != omv1.MemberStorageKeyState_MEMBER_STORAGE_KEY_STATE_IN_PLACE || key.members[i].replacedLeft ||
+			key.members[i].noDropIn:
 			again = append(again, member.Host)
 		}
 	}
 	var impact []string
 	if len(again) > 0 {
-		impact = append(impact, fmt.Sprintf(pbmImpactKeysAgain, pbmNamedHosts(again)))
+		impact = append(impact, fmt.Sprintf(pbmImpactKeysOnHosts, pbmNamedHosts(again)))
 	}
 	if len(unsure) > 0 {
 		impact = append(impact, fmt.Sprintf(pbmImpactKeysUnsure, pbmNamedHosts(unsure)))

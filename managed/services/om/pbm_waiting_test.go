@@ -443,8 +443,13 @@ func TestCheckThatRanOutOfTimeSaysWhatItWaitedFor(t *testing.T) {
 		assert.Equal(t, "the check did not end in time: no data-bearing member answered; check that their pmm-agents are connected, then try again",
 			*expire(t, svc, run.op.ID).ErrorDetail, "the last reason that was read")
 		svc.waiting = lastReads[operationWait]{}
-		assert.Equal(t, "the check did not end in time; check that PMM Extensions runs and that PMM Server can reach it, then try again",
-			*expire(t, svc, run.op.ID).ErrorDetail)
+		assert.Equal(t, "the check did not end in time: PMM could not read what the members answered; check that PMM Extensions runs and that PMM Server "+
+			"can reach it, then try again", *expire(t, svc, run.op.ID).ErrorDetail)
+		run.reader.errs = nil
+		for _, memberID := range run.memberIDs {
+			run.reader.at[memberID] = time.Now()
+		}
+		assert.Equal(t, "the check did not end in time; try again", *expire(t, svc, run.op.ID).ErrorDetail, "every member answered")
 	})
 
 	t.Run("a release names no host", func(t *testing.T) {
