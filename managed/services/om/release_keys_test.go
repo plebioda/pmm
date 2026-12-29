@@ -50,7 +50,7 @@ func newKeyRelease(t *testing.T, db *reform.DB, scope models.OmSettingSource) ke
 	t.Helper()
 	fixture := newPbmCluster(t, db)
 	svc, _ := pbmTriggerService(t, db, pbmHostBody)
-	reader := &fakeFactReader{facts: map[string]map[string]any{}, at: map[string]time.Time{}, errs: map[string]error{}}
+	reader := &fakeFactReader{check: "pbm.uninstall_check", facts: map[string]map[string]any{}, at: map[string]time.Time{}, errs: map[string]error{}}
 	svc.pbmFactReader = reader
 	reg := models.NewOmSettingsRegistry()
 	require.NoError(t, registerBackupSettings(reg, true))

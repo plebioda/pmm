@@ -1149,6 +1149,8 @@ message GetReleaseReportResponse {
   repeated string removed_hosts = 6;
   // The hosts from which the release could not remove the key.
   repeated string failed_hosts = 7;
+  // The hosts that hold the key and whose members have not answered the check yet.
+  repeated string unread_hosts = 8;
 }
 
 message TriggerElevationFixRequest {
@@ -2961,6 +2963,8 @@ message Operation {
   optional string failure_reason = 23;
   // The operation that replaced this abandoned one; unset otherwise.
   optional string superseded_by = 24;
+  // What an unfinished operation waits for; only GetOperation sets it.
+  optional string waiting_detail = 25;
 }
 
 // ResidualHostStatus is a host's cleanup outcome after a destructive operation is abandoned.
