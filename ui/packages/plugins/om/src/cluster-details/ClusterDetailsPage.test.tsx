@@ -960,23 +960,48 @@ describe('ClusterDetailsPage', () => {
       expect(section()).not.toHaveTextContent('bucket pbm');
     });
 
-    it('offers its backup actions as buttons and uninstall behind a menu', () => {
+    it('offers its backup actions as buttons and the rarer ones behind a menu', () => {
       managed();
       pbmSummaries.current = [summary];
       renderPage('rs-id');
 
       // The settings are still being read, so Back up now waits for them.
       expect(button('Back up now')).toBeDisabled();
-      expect(button('Configure PBM')).toBeEnabled();
       expect(button('Backups of reporting (2)')).toBeInTheDocument();
-      expect(
-        within(section()).queryByRole('button', { name: 'Uninstall PBM' })
-      ).toBeNull();
+      for (const name of ['Configure PBM', 'Uninstall PBM']) {
+        expect(within(section()).queryByRole('button', { name })).toBeNull();
+      }
 
+      // PBM has the settings, so configuring it again only reads the storage anew.
       fireEvent.click(button('More backup actions'));
       expect(
-        screen.getByRole('menuitem', { name: 'Uninstall PBM' })
-      ).toBeInTheDocument();
+        screen.getAllByRole('menuitem').map((item) => item.textContent)
+      ).toEqual(['Configure PBM', 'Uninstall PBM']);
+    });
+
+    it.each([
+      [
+        'settings PBM does not have yet',
+        { state: 'pending_apply', operation_id: '' },
+      ],
+      [
+        'a member without the storage key',
+        {
+          state: 'applied',
+          operation_id: 'op-1',
+          reason: 'storage_key_missing',
+        },
+      ],
+    ])('offers Configure PBM as a button for %s', (_, configure) => {
+      managed();
+      pbmSummaries.current = [{ ...summary, configure }];
+      renderPage('rs-id');
+
+      expect(button('Configure PBM')).toBeEnabled();
+      fireEvent.click(button('More backup actions'));
+      expect(
+        screen.getAllByRole('menuitem').map((item) => item.textContent)
+      ).toEqual(['Uninstall PBM']);
     });
 
     it('offers Install PBM where the cluster has none', () => {
@@ -1086,7 +1111,9 @@ describe('ClusterDetailsPage', () => {
 
     it('keeps a backup dialog open when a failed snapshot read replaces the details', () => {
       managed();
-      pbmSummaries.current = [summary];
+      pbmSummaries.current = [
+        { ...summary, configure: { state: 'pending_apply', operation_id: '' } },
+      ];
       const { rerender } = renderPage('rs-id');
       fireEvent.click(button('Configure PBM'));
       expect(

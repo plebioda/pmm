@@ -295,10 +295,11 @@ If PBM runs on the cluster but PMM didn't install it, the section says so and of
 
 In the **Backup** section, you can:
 
-- Click **Install PBM**, **Configure PBM** or **Back up now**, whichever applies to the cluster
+- Click **Install PBM** or **Back up now**, whichever applies to the cluster
+- Click **Configure PBM** when PBM doesn't have the cluster's backup settings yet, or when a member lacks the storage key
 - Click **Backups** to list the cluster's backups, and to restore or delete one
 - Click the **Backup settings** icon to turn backups of the cluster on or off and to choose its storage
-- Click **⋮** to uninstall PBM
+- Click **⋮** to uninstall PBM, or to configure PBM when it already has the settings, which makes PBM read the storage again
 
 For the steps, see [Back up managed MongoDB clusters](mongodb-operations-backup.md), [Schedule backups of managed MongoDB clusters](mongodb-operations-backup-schedules.md), and [Restore managed MongoDB clusters](mongodb-operations-restore.md).
 

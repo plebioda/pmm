@@ -54,7 +54,10 @@ import {
   useBackUpNowRefusal,
   type OfferedAction,
 } from '../../../components/PbmActions';
-import { PbmAtRestIcon } from '../../../components/PbmNotices';
+import {
+  hasSettingsToApply,
+  PbmAtRestIcon,
+} from '../../../components/PbmNotices';
 import { useRowDialog } from '../../../components/RowDialogHost';
 import {
   GatedMenuItem,
@@ -277,7 +280,7 @@ const BackUpNowButton = ({
   return <ActionButton {...rest} refusal={busy ? BUSY_TITLE : refusal} />;
 };
 
-/** The cluster's backup actions as buttons, uninstall behind a menu, then its backups and settings. */
+/** The cluster's backup actions as buttons, the rarer ones behind a menu, then its backups and settings. */
 const BackupActions = ({
   summary,
   clusterName,
@@ -312,8 +315,14 @@ const BackupActions = ({
         onClose={dialog.close}
       />
     );
-  const inline = offered.filter((item) => item.action !== 'uninstall');
-  const tucked = offered.filter((item) => item.action === 'uninstall');
+  const toApply = hasSettingsToApply(summary.configure);
+  // With nothing to apply, Configure PBM only has PBM read the storage again, so it waits in the menu.
+  const tucked = offered.filter(
+    (item) =>
+      item.action === 'uninstall' ||
+      (item.action === 'configure' && !item.reopen && !toApply)
+  );
+  const inline = offered.filter((item) => !tucked.includes(item));
   return (
     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
       {inline.map((item, index) => {

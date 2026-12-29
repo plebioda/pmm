@@ -205,6 +205,14 @@ const APPLIED_KEY_NOTICE: Partial<Record<string, ConfigureNotice>> = {
   ),
 };
 
+/** Whether a cluster's backup settings are not all in place on PBM, so configuring it changes something. */
+export const hasSettingsToApply = (
+  configure: OmPbmConfigureState | null | undefined
+): boolean =>
+  configure?.state === 'pending_apply' ||
+  (configure?.state === 'applied' &&
+    ownValue(APPLIED_KEY_NOTICE, configure.reason ?? '') !== undefined);
+
 /** The notice for a configure state: applied says so only while PMM has not read every member since, or a key is not in place. */
 const configureNotice = (
   configure: OmPbmConfigureState
