@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // AcceptedStateSchemaVersion is the document version this code writes; it lives in the
@@ -107,9 +108,31 @@ type AcceptedMember struct {
 	LogPath        string            `json:"log_path,omitempty"`
 }
 
-// AcceptedBackup is the cluster-wide backup ownership (D13): "operations", or unset.
+// AcceptedBackup is the cluster-wide backup ownership (D13): "operations", "external" once a release hands it over, or unset.
 type AcceptedBackup struct {
-	Owner string `json:"owner,omitempty"`
+	Owner  string                `json:"owner,omitempty"`
+	Config *AcceptedBackupConfig `json:"config,omitempty"`
+	Prefix *AcceptedBackupPrefix `json:"prefix,omitempty"`
+}
+
+// AcceptedBackupPrefix is the storage path a cluster's first backup fixed, which renames and template changes keep.
+type AcceptedBackupPrefix struct {
+	Value       string    `json:"value"`
+	FixedAt     time.Time `json:"fixed_at"`
+	OperationID string    `json:"operation_id"`
+	BackupName  string    `json:"backup_name"`
+}
+
+// AcceptedBackupConfig is a backup agent configuration PMM rendered, with the id of the typed storage key the members have.
+type AcceptedBackupConfig struct {
+	Version    string         `json:"version"`
+	Observable string         `json:"observable"`
+	Document   map[string]any `json:"document"`
+	KeyRef     string         `json:"key_ref,omitempty"`
+	// SecretIDs names the keys PBM holds itself, by configuration key, of a configuration that was applied with them.
+	SecretIDs   map[string]string `json:"secret_ids,omitempty"`
+	AppliedAt   *time.Time        `json:"applied_at,omitempty"`
+	OperationID string            `json:"operation_id,omitempty"`
 }
 
 // Member processes within the accepted-state document.

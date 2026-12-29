@@ -35,8 +35,13 @@ import { useEffect, useRef } from 'react';
 import { request } from './api';
 import { useTriggerOmTopologyRun } from './topologyHooks';
 import type {
+  OmAbandonOperationResponse,
+  OmBackupConfigurePlan,
+  OmConfigurePbmResponse,
   OmGetOperationResponse,
   OmImportReport,
+  OmInstallPbmRequest,
+  OmInstallPbmResponse,
   OmOperation,
   OmOperationStatus,
   OmProject,
@@ -44,12 +49,16 @@ import type {
   OmTriggerElevationFixResponse,
   OmTriggerImportRequest,
   OmTriggerImportResponse,
+  OmReleasePlan,
+  OmReleaseReport,
+  OmTriggerReleaseRequest,
   OmTriggerReleaseResponse,
   OmTriggerUninstallResponse,
+  OmUninstallPbmResponse,
   OmUninstallReport,
 } from './types';
 
-const OPERATIONS_KEY = ['om', 'operations'] as const;
+export const OPERATIONS_KEY = ['om', 'operations'] as const;
 const PROJECTS_KEY = ['om', 'projects'] as const;
 const HOSTS_KEY = ['om', 'inventory', 'hosts'] as const;
 const SERVICES_KEY = ['om', 'inventory', 'services'] as const;
@@ -59,6 +68,9 @@ const OPERATION_POLL_MS = 3000;
 
 /** Idle cadence for the operation list (ms): slow enough to notice a trigger from elsewhere. */
 const OPERATION_IDLE_MS = 30000;
+
+/** Cadence for an open dialog's operation that waits on people, for an approval or, failed, for a resume or abandon (ms). */
+const OPERATION_AWAITING_MS = 10000;
 
 /**
  * Statuses in which an operation holds its cluster: another operation cannot start, so a
@@ -160,13 +172,16 @@ export function useOmOperations() {
 }
 
 /**
- * One operation and its dispatched steps, from `GET /v1/om/operations/{id}`.
- *
- * Polls while the operation progresses and stops once it settles or awaits the operator -
- * an `awaiting_confirmation` operation does not change until a confirm or cancel moves it,
- * and the confirm invalidates this query itself.
+ * One operation and its dispatched steps from `GET /v1/om/operations/{id}`, polled while it progresses;
+ * `pollAwaiting` and `pollFailed` also poll one that waits on people, to see what others do to it.
  */
-export function useOmOperation(operationId: string | null) {
+export function useOmOperation(
+  operationId: string | null,
+  {
+    pollAwaiting = false,
+    pollFailed = false,
+  }: { pollAwaiting?: boolean; pollFailed?: boolean } = {}
+) {
   return useQuery<OmGetOperationResponse>({
     queryKey: [...OPERATIONS_KEY, operationId],
     enabled: Boolean(operationId),
@@ -176,7 +191,13 @@ export function useOmOperation(operationId: string | null) {
       ),
     refetchInterval: (query) => {
       const op = query.state.data?.operation;
-      return op && isOperationProgressing(op) ? OPERATION_POLL_MS : false;
+      if (op && isOperationProgressing(op)) {
+        return OPERATION_POLL_MS;
+      }
+      return (pollAwaiting && op?.status === 'awaiting_confirmation') ||
+        (pollFailed && op?.status === 'failed')
+        ? OPERATION_AWAITING_MS
+        : false;
     },
     refetchIntervalInBackground: true,
   });
@@ -356,15 +377,49 @@ export function useTriggerImport() {
  */
 export function useTriggerRelease() {
   const queryClient = useQueryClient();
-  return useMutation<OmTriggerReleaseResponse, Error, string>({
-    mutationFn: (clusterId) =>
+  return useMutation<OmTriggerReleaseResponse, Error, OmTriggerReleaseRequest>({
+    mutationFn: ({ cluster_id, keep_storage_key }) =>
       request<OmTriggerReleaseResponse>(
-        `/clusters/${encodeURIComponent(clusterId)}:release`,
-        { method: 'POST' }
+        `/clusters/${encodeURIComponent(cluster_id)}:release`,
+        { method: 'POST', body: JSON.stringify({ keep_storage_key }) }
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: OPERATIONS_KEY });
     },
+  });
+}
+
+/** What a person decides before a cluster's release starts; read anew each time, as a scan or a configure can change it. */
+export function useReleasePlan(clusterId: string) {
+  return useQuery<OmReleasePlan>({
+    queryKey: [...OPERATIONS_KEY, 'release-plan', clusterId],
+    queryFn: () =>
+      request<OmReleasePlan>(`/releasePlans/${encodeURIComponent(clusterId)}`),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** What a release does, or did, with the storage key on the hosts, for one version of the operation. */
+export function useReleaseReport(
+  operationId: string | null,
+  enabled: boolean,
+  operationVersion?: number,
+  poll = false
+) {
+  return useQuery<OmReleaseReport>({
+    queryKey: [
+      ...OPERATIONS_KEY,
+      operationId,
+      'release-report',
+      operationVersion,
+    ],
+    enabled: enabled && Boolean(operationId),
+    refetchInterval: poll ? OPERATION_POLL_MS : false,
+    queryFn: () =>
+      request<OmReleaseReport>(
+        `/releaseReports/${encodeURIComponent(operationId ?? '')}`
+      ),
   });
 }
 
@@ -387,11 +442,94 @@ export function useTriggerElevationFix() {
   });
 }
 
+/** Start installing the backup agent on a managed cluster, from `POST /v1/om/clusters/{id}:installPbm`; idempotent per cluster. */
+export function useTriggerInstallPbm() {
+  const queryClient = useQueryClient();
+  return useMutation<OmInstallPbmResponse, Error, OmInstallPbmRequest>({
+    mutationFn: ({ cluster_id, pbm_version }) =>
+      request<OmInstallPbmResponse>(
+        `/clusters/${encodeURIComponent(cluster_id)}:installPbm`,
+        {
+          method: 'POST',
+          body: JSON.stringify(pbm_version ? { pbm_version } : {}),
+        }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: OPERATIONS_KEY });
+    },
+  });
+}
+
+/** Start removing the backup agent PMM installed, from `POST /v1/om/clusters/{id}:uninstallPbm`; idempotent per cluster. */
+export function useTriggerUninstallPbm() {
+  const queryClient = useQueryClient();
+  return useMutation<OmUninstallPbmResponse, Error, string>({
+    mutationFn: (clusterId) =>
+      request<OmUninstallPbmResponse>(
+        `/clusters/${encodeURIComponent(clusterId)}:uninstallPbm`,
+        { method: 'POST', body: '{}' }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: OPERATIONS_KEY });
+    },
+  });
+}
+
+/** Start applying a managed cluster's backup settings to its backup agent, from `POST /v1/om/clusters/{id}:configurePbm`; returns the open configure if there is one. */
+export function useTriggerConfigurePbm() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    OmConfigurePbmResponse,
+    Error,
+    { clusterId: string; cleanUpStorageKeys?: boolean }
+  >({
+    mutationFn: ({ clusterId, cleanUpStorageKeys }) =>
+      request<OmConfigurePbmResponse>(
+        `/clusters/${encodeURIComponent(clusterId)}:configurePbm`,
+        {
+          method: 'POST',
+          body: JSON.stringify(
+            cleanUpStorageKeys ? { clean_up_storage_keys: true } : {}
+          ),
+        }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: OPERATIONS_KEY });
+    },
+  });
+}
+
+/** The change a configure applies, from `GET /v1/om/backupConfigurePlans/{id}`, admin-only and computed on each read, keyed by the operation's version. */
+export function useBackupConfigurePlan(
+  operationId: string | null,
+  enabled: boolean,
+  operationVersion?: number
+) {
+  return useQuery<OmBackupConfigurePlan>({
+    queryKey: [
+      ...OPERATIONS_KEY,
+      operationId,
+      'configure-plan',
+      operationVersion,
+    ],
+    enabled: enabled && Boolean(operationId),
+    queryFn: () =>
+      request<OmBackupConfigurePlan>(
+        `/backupConfigurePlans/${encodeURIComponent(operationId ?? '')}`
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** An operation action fenced by the version the caller read, with an optional confirm phrase. */
-interface OperationAction {
+export interface OperationAction {
   operationId: string;
   version: number;
   confirmPhrase?: string;
+  /** Whether the cluster's scheduled backups go on when a confirmed restore succeeds. */
+  resumeBackupSchedules?: boolean;
+  /** Whether an abandoned restore's write block is lifted; unset leaves it to the server. */
+  allowWrites?: boolean;
 }
 
 /**
@@ -441,7 +579,12 @@ export function useRefreshAfterOperation(operation: OmOperation | undefined) {
 export function useConfirmOperation() {
   const invalidate = useInvalidateAfterTransition();
   return useMutation<{ operation: OmOperation }, Error, OperationAction>({
-    mutationFn: ({ operationId, version, confirmPhrase }) =>
+    mutationFn: ({
+      operationId,
+      version,
+      confirmPhrase,
+      resumeBackupSchedules,
+    }) =>
       request<{ operation: OmOperation }>(
         `/operations/${encodeURIComponent(operationId)}:confirm`,
         {
@@ -451,6 +594,9 @@ export function useConfirmOperation() {
             ...(confirmPhrase === undefined
               ? {}
               : { confirm_phrase: confirmPhrase }),
+            ...(resumeBackupSchedules === undefined
+              ? {}
+              : { resume_backup_schedules: resumeBackupSchedules }),
           }),
         }
       ),
@@ -499,9 +645,9 @@ export function useResumeOperation() {
  */
 export function useAbandonOperation() {
   const invalidate = useInvalidateAfterTransition();
-  return useMutation<{ operation: OmOperation }, Error, OperationAction>({
-    mutationFn: ({ operationId, version, confirmPhrase }) =>
-      request<{ operation: OmOperation }>(
+  return useMutation<OmAbandonOperationResponse, Error, OperationAction>({
+    mutationFn: ({ operationId, version, confirmPhrase, allowWrites }) =>
+      request<OmAbandonOperationResponse>(
         `/operations/${encodeURIComponent(operationId)}:abandon`,
         {
           method: 'POST',
@@ -510,6 +656,7 @@ export function useAbandonOperation() {
             ...(confirmPhrase === undefined
               ? {}
               : { confirm_phrase: confirmPhrase }),
+            ...(allowWrites === undefined ? {} : { allow_writes: allowWrites }),
           }),
         }
       ),

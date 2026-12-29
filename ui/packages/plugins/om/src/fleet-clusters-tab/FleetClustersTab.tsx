@@ -22,8 +22,10 @@ import Stack from '@mui/material/Stack';
 import { useClusterOperations } from '../components/ClusterOperations';
 import { EmptyState } from '../components/EmptyState';
 import { OmError } from '../components/OmError';
+import { RowDialogHost } from '../components/RowDialogHost';
 import { RowOverflowMenu } from '../components/RowOverflowMenu';
 import { SnapshotBar } from '../components/SnapshotBar';
+import { UnmanagedStorageKeys } from '../components/StorageKeyNotices';
 import { FLEET_NOT_COLLECTED, OPERATIONS_DOC_URL } from '../constants';
 import { useOmInventoryServices } from '../inventoryHooks';
 import {
@@ -38,7 +40,7 @@ import { ClustersTable } from './components/clusters-table';
 import { Messages } from './FleetClustersTab.messages';
 import { clusterDisplayName } from './FleetClustersTab.utils';
 
-export const FleetClustersTab = ({
+const FleetClusters = ({
   activeProjectId,
   filterProjectId,
 }: {
@@ -109,6 +111,7 @@ export const FleetClustersTab = ({
             ]}
           />
         )}
+        <UnmanagedStorageKeys />
       </Stack>
 
       {rows.length === 0 ? (
@@ -137,3 +140,12 @@ export const FleetClustersTab = ({
     </Stack>
   );
 };
+
+/** The clusters tab, whose row dialogs outlive the table that a re-sort or a failed read rebuilds. */
+export const FleetClustersTab = (
+  props: Parameters<typeof FleetClusters>[0]
+) => (
+  <RowDialogHost>
+    <FleetClusters {...props} />
+  </RowDialogHost>
+);

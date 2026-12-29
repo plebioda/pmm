@@ -946,6 +946,16 @@ export interface OmOperation {
    * one. Unset while an install is still checking, and for kinds that run no bootstrap run.
    */
   bootstrap_run_id?: string | null;
+  /** Why a failed backup-agent operation failed, from the step it failed in. */
+  error_detail?: string | null;
+  /** The host of the member the failed step ran on. */
+  error_member_host?: string | null;
+  /** The code of why a failed backup-agent operation failed. */
+  failure_reason?: string | null;
+  /** The operation that replaced this abandoned one. */
+  superseded_by?: string | null;
+  /** The hosts an unfinished backup-agent operation waits for and what to do about them. */
+  waiting_detail?: string | null;
 }
 
 /** One dispatch within an operation, from `GET /v1/om/operations/{id}`. */
@@ -1025,6 +1035,101 @@ export interface OmTriggerUninstallResponse {
   operation_id: string;
 }
 
+/** What a release sends, to `POST /v1/om/clusters/{id}:release`; without a choice it removes the typed storage key. */
+export interface OmTriggerReleaseRequest {
+  cluster_id: string;
+  keep_storage_key: boolean;
+}
+
+/** The typed storage key a release removes from the hosts or leaves there. */
+export interface OmReleaseStorageKey {
+  hosts: string[];
+  scope: OmSettingSource;
+  project_names: string[];
+  /** Whether every data-bearing member is known to use the key. */
+  on_every_member: boolean;
+}
+
+/** What a person decides before a release starts, from `GET /v1/om/releasePlans/{cluster_id}`. */
+export interface OmReleasePlan {
+  storage_key?: OmReleaseStorageKey | null;
+  operation_id?: string | null;
+}
+
+/** What a release does, or did, with the storage key, from `GET /v1/om/releaseReports/{operation_id}`. */
+export interface OmReleaseReport {
+  operation_id: string;
+  cluster_id: string;
+  keep_storage_key: boolean;
+  storage_key?: OmReleaseStorageKey | null;
+  uncleaned_hosts: string[];
+  /** The hosts the release removed the key from. */
+  removed_hosts: string[];
+  /** The hosts from which the release could not remove the key. */
+  failed_hosts?: string[];
+  /** The hosts that hold the key and whose members have not answered the check yet. */
+  unread_hosts?: string[];
+}
+
+/** What can be done with a storage key PMM placed on hosts. */
+export type OmStorageKeyStatus =
+  | 'STORAGE_KEY_STATUS_UNSPECIFIED'
+  | 'STORAGE_KEY_STATUS_KEPT'
+  | 'STORAGE_KEY_STATUS_DO_NOT_REVOKE'
+  | 'STORAGE_KEY_STATUS_REVOKE';
+
+/** A cluster with a storage key on its hosts. */
+export interface OmStorageKeyCluster {
+  cluster_id: string;
+  name: string;
+  managed: boolean;
+  hosts: { host: string; not_known_since?: string | null }[];
+  /** Who chose to keep the key when the cluster was released, unset when nobody did. */
+  kept_by?: string | null;
+  kept_at?: string | null;
+}
+
+/** A storage key PMM placed on hosts and what is known of it since; never the key itself. */
+export interface OmStorageKeyNotice {
+  key_ref: string;
+  scope: OmSettingSource;
+  project_name: string;
+  status: OmStorageKeyStatus;
+  /** Whether PMM still has the key and may put it on hosts. */
+  in_use: boolean;
+  clusters: OmStorageKeyCluster[];
+  answered_by?: string | null;
+  answered_at?: string | null;
+}
+
+/** How a member's storage key compares to the one PMM applied. */
+export type OmMemberStorageKeyState =
+  | 'MEMBER_STORAGE_KEY_STATE_UNSPECIFIED'
+  | 'MEMBER_STORAGE_KEY_STATE_IN_PLACE'
+  | 'MEMBER_STORAGE_KEY_STATE_OTHER_KEY'
+  | 'MEMBER_STORAGE_KEY_STATE_MISSING'
+  | 'MEMBER_STORAGE_KEY_STATE_OVERRIDDEN'
+  | 'MEMBER_STORAGE_KEY_STATE_NOT_KNOWN';
+
+/** The storage key on one member. */
+export interface OmMemberStorageKey {
+  member_id: string;
+  host: string;
+  state: OmMemberStorageKeyState;
+  /** Whether the host also has a key that was replaced. */
+  replaced_key_left: boolean;
+  /** Whether the host has a storage key file of its own that is not used. */
+  host_key_file_ignored: boolean;
+}
+
+/** From `GET /v1/om/storageKeys`; the members are only those of the cluster asked for. */
+export interface OmListStorageKeysResponse {
+  notices?: OmStorageKeyNotice[] | null;
+  members?: OmMemberStorageKey[] | null;
+  can_clean_up?: boolean;
+  keys_in_pbm_config?: boolean;
+}
+
 /** A checking release operation, from `POST /v1/om/clusters/{id}:release`. */
 export interface OmTriggerReleaseResponse {
   operation_id: string;
@@ -1038,6 +1143,52 @@ export interface OmTriggerElevationFixRequest {
 /** A checking fix-elevation operation, from `POST /v1/om/clusters/{id}:fixElevation`. */
 export interface OmTriggerElevationFixResponse {
   operation_id: string;
+}
+
+/** What an Install PBM action sends, to `POST /v1/om/clusters/{id}:installPbm`; no version installs the release PMM ships. */
+export interface OmInstallPbmRequest {
+  cluster_id: string;
+  pbm_version?: string;
+}
+
+/** A checking backup-agent install, from `POST /v1/om/clusters/{id}:installPbm`. */
+export interface OmInstallPbmResponse {
+  operation_id: string;
+}
+
+/** A checking backup-agent uninstall, from `POST /v1/om/clusters/{id}:uninstallPbm`. */
+export interface OmUninstallPbmResponse {
+  operation_id: string;
+}
+
+/** A checking backup-agent configure, or the open one, from `POST /v1/om/clusters/{id}:configurePbm`. */
+export interface OmConfigurePbmResponse {
+  operation_id: string;
+}
+
+/** One backup-agent configuration key a configure changes; a storage key carries only its secret_state. */
+export interface OmBackupConfigureChange {
+  path: string;
+  /** JSON text; empty when the key was not set. */
+  old_value: string;
+  /** JSON text; empty when the change removes the key. */
+  new_value: string;
+  /** For a storage key only. */
+  secret_state: '' | 'set' | 'changed' | 'unchanged' | 'removed';
+}
+
+/** The change a configure applies, from `GET /v1/om/backupConfigurePlans/{operation_id}`, admins only. */
+export interface OmBackupConfigurePlan {
+  operation_id: string;
+  cluster_id: string;
+  configured_before: boolean;
+  changes?: OmBackupConfigureChange[] | null;
+  impact?: string[] | null;
+  pbm_version: string;
+  /** The backup settings changed after the change was proposed, so confirming it is refused. */
+  stale: boolean;
+  /** PMM does not know what PBM has, so the changes list every key the change sets, without an old value. */
+  current_unknown: boolean;
 }
 
 /**
@@ -1154,6 +1305,10 @@ export interface OmPbmAgent {
 export interface OmPbmRunningOp {
   type: string;
   status: string;
+  /** The backup the operation takes, restores or deletes. */
+  name?: string;
+  /** Whether it gave no sign of life for more than 30 seconds, which does not prove that it ended. */
+  stalled?: boolean;
 }
 
 export interface OmPbmPitr {
@@ -1165,6 +1320,429 @@ export interface OmPbmBackup {
   name: string;
   type: string;
   status: string;
+}
+
+export type OmBackupStatus =
+  | 'BACKUP_STATUS_UNSPECIFIED'
+  | 'BACKUP_STATUS_RUNNING'
+  | 'BACKUP_STATUS_DONE'
+  | 'BACKUP_STATUS_FAILED'
+  | 'BACKUP_STATUS_CANCELLED'
+  | 'BACKUP_STATUS_MISSING';
+
+export type OmBackupOrigin =
+  | 'BACKUP_ORIGIN_UNSPECIFIED'
+  | 'BACKUP_ORIGIN_ON_DEMAND'
+  | 'BACKUP_ORIGIN_FOUND'
+  | 'BACKUP_ORIGIN_SCHEDULED';
+
+/** One backup of a managed cluster, from `GET /v1/om/clusters/{id}/backups`. */
+export interface OmBackup {
+  backup_id: string;
+  cluster_id: string;
+  /** PBM's name of it, its start time in UTC. */
+  name: string;
+  type: string;
+  status: OmBackupStatus;
+  origin: OmBackupOrigin;
+  /** The operation that took it, empty for a found one. */
+  operation_id: string;
+  /** An int64, which the gateway sends as a string. */
+  size_bytes?: string | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  restore_to?: string | null;
+  pbm_version: string;
+  warnings?: string[] | null;
+  last_seen_at?: string | null;
+  missing_since?: string | null;
+  /** The open operation that deletes it, empty when none does. */
+  open_operation_id: string;
+  /** The backup policy rule that keeps it, empty for none. */
+  rule_id?: string;
+  rule_name?: string;
+  /** How often PMM failed to delete it for its rule, and why the last time. */
+  cleanup_tries?: number;
+  cleanup_error?: string;
+  /** Whether it goes for its rule only once an admin confirms it. */
+  cleanup_unconfirmed?: boolean;
+  /** Whether PMM cannot judge it for its rule and so never deletes it. */
+  cleanup_unjudged?: boolean;
+}
+
+/** When a policy rule takes backups and which it keeps. */
+export interface OmBackupPolicyRule {
+  rule_id: string;
+  name: string;
+  enabled: boolean;
+  /** Five fields, read in time_zone. */
+  cron: string;
+  time_zone: string;
+  type: string;
+  /** Either this or keep_days is set. */
+  keep_last?: number | null;
+  keep_days?: number | null;
+  start_limit_minutes: number;
+  next_due_at?: string | null;
+}
+
+/** A rule as a write sends it; without its id it is a new rule, and the backups of the old one are never cleaned up. */
+export type OmBackupPolicyRuleInput = Omit<OmBackupPolicyRule, 'next_due_at'>;
+
+/** A named set of rules that clusters share, from `GET /v1/om/backupPolicies`. */
+export interface OmBackupPolicy {
+  policy_id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  /** An int64, which the gateway sends as a string. */
+  version: string;
+  rules?: OmBackupPolicyRule[] | null;
+  /** The managed clusters it applies to; other scopes may name it too. */
+  clusters?:
+    | { cluster_id: string; name: string; source: OmSettingSource }[]
+    | null;
+}
+
+export interface OmBackupPolicyInput {
+  name: string;
+  description: string;
+  enabled: boolean;
+  rules: OmBackupPolicyRuleInput[];
+  /** The scopes that begin or stop using the policy; the others stay as they are. */
+  scopes: OmBackupPolicyScopeChange[];
+}
+
+/** What one scope itself sets as its policy: the global one without an id, a project, or a managed cluster with its project. */
+export interface OmBackupPolicyScope {
+  project_id: string;
+  cluster_id: string;
+  name: string;
+  /** A policy's id, `none` for no scheduled backups, or empty when the scope inherits. */
+  policy: string;
+}
+
+export interface OmBackupPoliciesResponse {
+  policies?: OmBackupPolicy[] | null;
+  scopes?: OmBackupPolicyScope[] | null;
+}
+
+/** Makes one scope use the policy that is written, or inherit again; PMM refuses it when the scope's policy is not `previous` by now. */
+export interface OmBackupPolicyScopeChange extends OmSettingScope {
+  use: boolean;
+  previous: string;
+}
+
+/** The backups a policy change deletes, now or after the next good one, from `POST /v1/om/backupPolicies/{id}:previewUpdate`. */
+export interface OmBackupPolicyPreview {
+  clusters?:
+    | {
+        cluster_id: string;
+        cluster_name: string;
+        backups: number;
+        /** How many of them go now; the others go after the next good one. */
+        backups_now?: number;
+        /** How many of these stay for up to an hour, as they were just checked for a restore. */
+        backups_checked?: number;
+        oldest_at?: string | null;
+        newest_at?: string | null;
+      }[]
+    | null;
+  total_backups: number;
+  /** What the change sends back to confirm exactly these backups. */
+  digest: string;
+}
+
+export type OmBackupScheduleState =
+  | 'BACKUP_SCHEDULE_STATE_UNSPECIFIED'
+  | 'BACKUP_SCHEDULE_STATE_ACTIVE'
+  | 'BACKUP_SCHEDULE_STATE_NO_POLICY'
+  | 'BACKUP_SCHEDULE_STATE_POLICY_OFF'
+  | 'BACKUP_SCHEDULE_STATE_BACKUP_OFF'
+  | 'BACKUP_SCHEDULE_STATE_PAUSED'
+  | 'BACKUP_SCHEDULE_STATE_NOT_CONFIGURED'
+  | 'BACKUP_SCHEDULE_STATE_HELD'
+  | 'BACKUP_SCHEDULE_STATE_NO_RULE_ON';
+
+export type OmScheduledBackupState =
+  | 'SCHEDULED_BACKUP_STATE_UNSPECIFIED'
+  | 'SCHEDULED_BACKUP_STATE_WAITING'
+  | 'SCHEDULED_BACKUP_STATE_STARTED'
+  | 'SCHEDULED_BACKUP_STATE_SKIPPED'
+  | 'SCHEDULED_BACKUP_STATE_MISSED';
+
+/** What became of one due time of a rule. */
+export interface OmScheduledBackup {
+  run_id: string;
+  rule_id: string;
+  rule_name: string;
+  due_at: string;
+  start_by: string;
+  state: OmScheduledBackupState;
+  reason: string;
+  detail: string;
+  /** Its latest operation, and that one's status; a started backup is good only once it succeeded. */
+  operation_id: string;
+  operation_status: OmOperationStatus | '';
+}
+
+export interface OmListScheduledBackupsResponse {
+  scheduled_backups?: OmScheduledBackup[] | null;
+  total_items: number;
+  total_pages: number;
+}
+
+/** How a managed cluster's scheduled backups stand, as its backup summary has it. */
+export interface OmBackupScheduleSummary {
+  state: OmBackupScheduleState;
+  held_since?: string | null;
+  held_by_operation_id?: string;
+  last_problem?: OmScheduledBackup | null;
+  overdue?: boolean;
+  undeletable_backups?: number;
+  /** How many rules that are on take no backups, as PMM cannot read their schedule. */
+  unreadable_rules?: number;
+  /** Since when PMM has been unable to delete old backups; set once that lasts an hour. */
+  cleanup_stopped_since?: string | null;
+}
+
+export interface OmScheduledRule {
+  rule_id: string;
+  name: string;
+  enabled: boolean;
+  next_due_at?: string | null;
+  schedule_error?: string;
+  last_problem?: OmScheduledBackup | null;
+  overdue?: boolean;
+}
+
+/** The policy of a managed cluster and what it does there, from `GET /v1/om/clusters/{id}/backupSchedule`. */
+export interface OmBackupSchedule {
+  state: OmBackupScheduleState;
+  policy_id?: string;
+  policy_name?: string;
+  rules?: OmScheduledRule[] | null;
+  undeletable_backups?: number;
+  /** How many backups the policy does not keep, now or after the next good one, that wait for a confirmation. */
+  unconfirmed_backups?: number;
+  /** What a confirmation of exactly these backups sends. */
+  unconfirmed_digest?: string;
+  /** How many of them go once confirmed; the others go after the next good one. */
+  unconfirmed_now?: number;
+  /** How many of these stay for up to an hour, as they were just checked for a restore. */
+  unconfirmed_checked?: number;
+  /** Whether PMM still compares the backups with new rules, so that the unconfirmed ones can change. */
+  comparing?: boolean;
+  /** When the oldest and the newest of them started. */
+  unconfirmed_oldest_at?: string | null;
+  unconfirmed_newest_at?: string | null;
+  /** How many backups PMM cannot judge and leaves to a person. */
+  unjudged_backups?: number;
+  /** Since when, and why, PMM has been unable to delete old backups; set once that lasts an hour. */
+  cleanup_stopped_since?: string | null;
+  cleanup_stopped_detail?: string;
+  held_since?: string | null;
+  held_by_operation_id?: string;
+}
+
+export interface OmListBackupsResponse {
+  backups?: OmBackup[] | null;
+  total_items: number;
+  total_pages: number;
+}
+
+/** A checking backup, or the open one, from `POST /v1/om/clusters/{id}:runBackup`. */
+export interface OmRunBackupResponse {
+  operation_id: string;
+}
+
+/** A checking delete, or the open one, from `DELETE /v1/om/backups/{id}`. */
+export interface OmDeleteBackupResponse {
+  operation_id: string;
+}
+
+/** The collections that make a backup doubtful, from `GET /v1/om/backupRisks/{id}`; an empty list means none only when it is known. */
+export interface OmBackupRisks {
+  namespaces_at_risk_known: boolean;
+  /** The collections of which the backup may lack data. */
+  namespaces_at_risk?: string[] | null;
+  restore_may_stop_known: boolean;
+  /** The collections that can stop a restore after the current data is deleted. */
+  restore_may_stop?: string[] | null;
+}
+
+/** One thing to know before a restore, or that it found on its way. */
+export interface OmRestoreFinding {
+  code: string;
+  blocking: boolean;
+  text: string;
+}
+
+export interface OmRestoreDatabase {
+  name: string;
+  /** An int64, which the gateway sends as a string. */
+  size_bytes?: string | null;
+}
+
+/** One name that a backup and its cluster do not share, or in which they differ. */
+export interface OmRestoreDifference {
+  name: string;
+  index: string;
+  fields?: string[] | null;
+}
+
+/** One kind of difference: its first items, and how many there are. */
+export interface OmRestoreDifferences {
+  items?: OmRestoreDifference[] | null;
+  total: number;
+}
+
+export interface OmRestoreNotCompared {
+  code: string;
+  text: string;
+  /** Whether a part of the backup or the cluster was not known. */
+  unknown: boolean;
+  items?: OmRestoreDifferences | null;
+}
+
+export type OmRestoreComparisonResult =
+  | 'RESTORE_COMPARISON_RESULT_UNSPECIFIED'
+  | 'RESTORE_COMPARISON_RESULT_DIFFERS'
+  | 'RESTORE_COMPARISON_RESULT_INCOMPLETE'
+  | 'RESTORE_COMPARISON_RESULT_MATCHES_COMPARED';
+
+/** How a cluster differs from a backup; none of it looks at documents. */
+export interface OmRestoreComparison {
+  result: OmRestoreComparisonResult;
+  databases_dropped?: OmRestoreDatabase[] | null;
+  databases_not_in_backup?: OmRestoreDifferences | null;
+  namespaces_missing?: OmRestoreDifferences | null;
+  namespaces_extra?: OmRestoreDifferences | null;
+  namespaces_kept?: OmRestoreDifferences | null;
+  options_differ?: OmRestoreDifferences | null;
+  indexes_missing?: OmRestoreDifferences | null;
+  indexes_extra?: OmRestoreDifferences | null;
+  indexes_differ?: OmRestoreDifferences | null;
+  users_removed?: OmRestoreDifferences | null;
+  users_returning?: OmRestoreDifferences | null;
+  roles_removed?: OmRestoreDifferences | null;
+  roles_returning?: OmRestoreDifferences | null;
+  not_compared?: OmRestoreNotCompared[] | null;
+}
+
+/** The connections one application holds to the primary as one user. */
+export interface OmRestoreClient {
+  application: string;
+  user: string;
+  connections: number;
+  active: number;
+}
+
+/** What a restore check found, from `GET /v1/om/restoreChecks/{id}`. */
+export interface OmRestoreReport {
+  operation_id: string;
+  backup_id: string;
+  cluster_id: string;
+  backup_name: string;
+  captured_at: string;
+  restorable: boolean;
+  findings?: OmRestoreFinding[] | null;
+  /** Unset when the cluster could not be read. */
+  comparison?: OmRestoreComparison | null;
+  clients?: OmRestoreClient[] | null;
+  client_connections: number;
+  clients_truncated: boolean;
+  restore_to?: string | null;
+  last_write?: string | null;
+}
+
+/** How far a restore got, as far as PMM can tell. */
+export type OmRestoreState =
+  | 'RESTORE_STATE_UNSPECIFIED'
+  | 'RESTORE_STATE_PLANNED'
+  | 'RESTORE_STATE_SENDING'
+  | 'RESTORE_STATE_RUNNING'
+  | 'RESTORE_STATE_DONE'
+  | 'RESTORE_STATE_FAILED'
+  | 'RESTORE_STATE_LOST'
+  | 'RESTORE_STATE_UNFENCED'
+  | 'RESTORE_STATE_NOT_STARTED'
+  | 'RESTORE_STATE_UNKNOWN';
+
+/** Whether PMM's own write block is on, off, or was to go on without PMM having seen it on. */
+export type OmWriteBlockState =
+  | 'WRITE_BLOCK_STATE_UNSPECIFIED'
+  | 'WRITE_BLOCK_STATE_ON'
+  | 'WRITE_BLOCK_STATE_OFF'
+  | 'WRITE_BLOCK_STATE_UNKNOWN';
+
+/** A restore, from `GET /v1/om/restores/{id}`. */
+export interface OmRestore {
+  operation_id: string;
+  cluster_id: string;
+  backup_id: string;
+  backup_name: string;
+  /** What to type to confirm or abandon it; unset until it awaits a confirmation. */
+  confirm_phrase?: string | null;
+  databases?: OmRestoreDatabase[] | null;
+  notices?: OmRestoreFinding[] | null;
+  state: OmRestoreState;
+  /** What it found on its way. */
+  warnings?: OmRestoreFinding[] | null;
+  /** The clients seen connected while the restore ran that may have written. */
+  clients?: OmRestoreClient[] | null;
+  /** Whether it began to drop data, so that the cluster is only partly restored unless it finished. */
+  data_dropped: boolean;
+  /** Whether PMM has lost sight of it, while it may go on. */
+  silent: boolean;
+  /** The host of the member it waits for. */
+  waits_for: string;
+  /** The host whose answer to the running step is overdue. */
+  unanswered_host?: string;
+  /** Since when PMM waits for that answer. */
+  unanswered_since?: string | null;
+  /** The namespace its error names. */
+  error_namespace: string;
+  /** How the cluster differs from the backup afterwards; unset until compared. */
+  comparison?: OmRestoreComparison | null;
+  /** When PMM began to send it to PBM, unset while it surely did not. */
+  sent_at?: string | null;
+  updated_at?: string | null;
+  /** Whether it may still be writing or may still start. */
+  may_be_writing: boolean;
+  /** Whether a new restore may replace this failed one. */
+  can_restore_again: boolean;
+  /** Whether PMM's write block is on now. */
+  write_block: OmWriteBlockState;
+  /** Whether a resume is taken now. */
+  can_resume: boolean;
+  /** Whether an abandon that does not say would lift PMM's write block now. */
+  abandon_allows_writes: boolean;
+  /** Why such an abandon would keep the block, empty when it would not. */
+  write_block_stays_reason: string;
+  /** The check it was started from. */
+  check_operation_id: string;
+}
+
+/** An abandoned operation, and what became of a restore's write block. */
+export interface OmAbandonOperationResponse {
+  operation: OmOperation;
+  /** The operation that lifts the block, empty when none does. */
+  allow_writes_operation_id?: string;
+  /** Whether the block stays until somebody allows writes. */
+  write_block_kept?: boolean;
+}
+
+/** The lift of a write block, or the open one, from `POST /v1/om/clusters/{id}:allowWrites`. */
+export interface OmAllowWritesResponse {
+  operation_id: string;
+  /** Whether a restore may still be writing. */
+  restore_may_be_writing: boolean;
+}
+
+/** A restore check or a restore, or the open one, from its trigger. */
+export interface OmRestoreTriggerResponse {
+  operation_id: string;
 }
 
 export interface OmPbmMemberHost {
@@ -1180,7 +1758,15 @@ export interface OmPbmMemberHost {
   uri_names_database?: boolean | null;
   /** Whether the member's backup host facts have been read at all. */
   seen: boolean;
+  /** How the connection file PMM wrote protects the agent's password; unset where PMM wrote none. */
+  connection_form?: OmPbmConnectionForm | null;
 }
+
+/** `encrypted` with systemd-creds; the others keep the password in a file root, or root and mongod, can read. */
+export type OmPbmConnectionForm =
+  | 'encrypted'
+  | 'load_credential'
+  | 'group_file';
 
 export interface OmPbmSummary {
   /** The managed cluster's id (`om_clusters.id`), joining to OmClusterRow.om_cluster_id. */
@@ -1198,6 +1784,111 @@ export interface OmPbmSummary {
   /** Whether the read is older than three read intervals. */
   stale: boolean;
   members?: OmPbmMemberHost[] | null;
+  /** Whether PMM has backup-agent items on the cluster. */
+  installed_by_operations?: boolean;
+  /** The cluster's backup owner, empty when none is recorded. */
+  backup_owner?: string;
+  /** How far the cluster's backup settings are applied to its backup agents. */
+  configure?: OmPbmConfigureState | null;
+  /** Since when a restore has left the cluster only partly restored. */
+  partly_restored_since?: string | null;
+  /** Whether PMM did not see that restore delete data, so that the cluster may still be whole. */
+  partly_restored_uncertain?: boolean;
+  /** Since when PMM's write block is on after a restore. */
+  writes_blocked_since?: string | null;
+  /** Whether the latest read found writes blocked by someone other than PMM. */
+  writes_blocked_elsewhere?: boolean;
+  /** What to type to mark a partly restored cluster as repaired. */
+  mark_repaired_phrase?: string | null;
+  /** Unset when PMM could not read it. */
+  schedule?: OmBackupScheduleSummary | null;
+}
+
+/** The configure states the UI names; a state it does not know adds no chip or notice. */
+export type OmPbmConfigureStateName =
+  | 'none'
+  | 'checking'
+  | 'awaiting_approval'
+  | 'applying'
+  | 'applied'
+  | 'pending_apply'
+  | 'cannot_apply'
+  | 'failed';
+
+/** Why a cluster's configure state is what it is, as PbmConfigureState.reason names it. */
+export type OmPbmConfigureReason =
+  | 'members_unread'
+  | 'config_unknown'
+  | 'storage_change_unfinished'
+  | 'storage_key_replaced'
+  | 'storage_key_missing'
+  | 'storage_key_not_running'
+  | 'storage_not_set'
+  | 'credentials_not_set'
+  | 'typed_keys_closed'
+  | 'not_managed'
+  | 'storage_invalid'
+  | 'not_renderable'
+  | 'agent_cannot_elevate'
+  | 'agent_sudo_limited'
+  | 'agent_no_new_privileges'
+  | 'pbm_agent_missing'
+  | 'pbm_version_mismatch'
+  | 'pbm_key_file_too_open'
+  | 'agents_not_ready'
+  | 'agent_stale'
+  | 'agent_unconnected'
+  | 'agent_version'
+  | 'agents_missing'
+  | 'no_connection'
+  | 'no_tmpfs'
+  | 'no_mongosh'
+  | 'agents_unread'
+  | 'privilege'
+  | 'target_unavailable'
+  | 'no_agent_connected'
+  | 'no_outcome'
+  | 'invalid_result'
+  | 'step_lost'
+  | 'pbm_busy'
+  | 'config_refused'
+  | 'masked_value'
+  | 'resync_refused'
+  | 'resync_unknown'
+  | 'settings_changed'
+  | 'storage_unreachable'
+  | 'resync_not_finished'
+  | 'config_not_applied'
+  | 'agents_not_ok'
+  | 'state_not_refreshed'
+  | 'agent_not_running'
+  | 'agent_context_unsupported'
+  | 'storage_dir_missing'
+  | 'storage_dir_not_writable'
+  | 'storage_marker_exists'
+  | 'storage_not_shared'
+  | 'storage_not_readable'
+  | 'storage_owner_mismatch'
+  | 'storage_check_timed_out'
+  | 'storage_check_failed'
+  | 'storage_check_mixed'
+  | 'storage_agent_unmatched'
+  | 'storage_members_unchecked'
+  | 'storage_directory_not_sealed'
+  | 'operation_timed_out'
+  | 'failed'
+  | 'blocked';
+
+export interface OmPbmConfigureState {
+  /** An {@link OmPbmConfigureStateName}, read as a string so a newer server's state degrades to none. */
+  state: string;
+  /** The configure operation the state comes from, empty when none does. */
+  operation_id: string;
+  applied_at?: string | null;
+  /** An {@link OmPbmConfigureReason}, read as a string so a newer server's reason degrades to a generic one; empty when there is nothing to say. */
+  reason?: string;
+  /** The reason as the server words it, naming the members or hosts it concerns; empty when it has no text. */
+  detail?: string;
 }
 
 export interface OmListClusterPbmSummariesResponse {
@@ -1223,4 +1914,83 @@ export interface OmAlertRule {
 
 export interface OmAlertRuleGroup {
   rules: OmAlertRule[];
+}
+
+/** Where an Operations setting's effective value came from. */
+export type OmSettingSource =
+  | 'OM_SETTING_SOURCE_UNSPECIFIED'
+  | 'OM_SETTING_SOURCE_CLUSTER'
+  | 'OM_SETTING_SOURCE_PROJECT'
+  | 'OM_SETTING_SOURCE_GLOBAL'
+  | 'OM_SETTING_SOURCE_DEFAULT';
+
+/** One Operations policy setting resolved for a scope; a secret, and an admin-only value read by a viewer, carry no value. */
+export interface OmSetting {
+  key: string;
+  value?: unknown;
+  source: OmSettingSource;
+  has_override: boolean;
+  secret: boolean;
+  is_set: boolean;
+  description?: string | null;
+  admin_only?: boolean;
+  converges_onto_hosts?: boolean;
+}
+
+export interface OmSettingsResponse {
+  settings?: OmSetting[] | null;
+}
+
+/** The scope a settings read or write acts on: a cluster, a project, or neither for the global scope. */
+export interface OmSettingScope {
+  cluster_id?: string;
+  project_id?: string;
+}
+
+export interface OmUpdateSettingsRequest extends OmSettingScope {
+  values: Record<string, unknown>;
+}
+
+export type OmBackupStorageType = 's3' | 's3_compatible' | 'filesystem';
+
+export type OmBackupCredentialSource = 'host' | 'pmm';
+
+/** The `backup.storage` value as stored, which GetAdminSettings returns to admins only. */
+export interface OmBackupStorage {
+  type: OmBackupStorageType;
+  s3?: { endpoint?: string; region?: string; bucket?: string } | null;
+  filesystem?: { path?: string } | null;
+  path_template?: string;
+  credential_source?: OmBackupCredentialSource;
+}
+
+export type OmBackupStorageTypeEnum =
+  | 'BACKUP_STORAGE_TYPE_S3'
+  | 'BACKUP_STORAGE_TYPE_S3_COMPATIBLE'
+  | 'BACKUP_STORAGE_TYPE_FILESYSTEM';
+
+export type OmBackupCredentialSourceEnum =
+  | 'BACKUP_CREDENTIAL_SOURCE_HOST'
+  | 'BACKUP_CREDENTIAL_SOURCE_PMM';
+
+/** A backup storage as UpdateBackupStorage takes it. */
+export interface OmBackupStorageInput {
+  type: OmBackupStorageTypeEnum;
+  s3?: { endpoint?: string; region?: string; bucket: string };
+  filesystem?: { path: string };
+  path_template?: string;
+  credential_source?: OmBackupCredentialSourceEnum;
+}
+
+export interface OmUpdateBackupStorageRequest extends OmSettingScope {
+  storage?: OmBackupStorageInput;
+  inherit_storage?: boolean;
+  credentials?: { access_key_id: string; secret_access_key: string };
+  clear_credentials?: boolean;
+}
+
+/** The scope's backup storage settings as they stand, and the configure a cluster's change became. */
+export interface OmUpdateBackupStorageResponse {
+  settings?: OmSetting[] | null;
+  operation_id?: string | null;
 }

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"gopkg.in/reform.v1"
@@ -34,6 +35,22 @@ const (
 	scanProfileInstallCheck   = "install_check"
 	scanProfileUninstallCheck = "uninstall_check"
 )
+
+// Scan run statuses om_inventory reports; a run in any status but running has ended.
+const (
+	scanRunRunning = "running"
+	scanRunSuccess = "success"
+	scanRunPartial = "partial"
+	scanRunFailed  = "failed"
+	scanRunSkipped = "skipped"
+)
+
+// scanRun is om_inventory's record of one requested scan: its id, status and when it started.
+type scanRun struct {
+	RunID     string    `json:"run_id"`
+	Status    string    `json:"status"`
+	StartedAt time.Time `json:"started_at"`
+}
 
 // subjectKindMember labels a managed member as a scan subject, matching the kind the start gate reads
 // its observation back under.
@@ -60,8 +77,8 @@ type scanRequest struct {
 	Subjects       []scanSubject `json:"subjects"`
 }
 
-// inventoryScanRequester requests scans from PMM Extensions' om_inventory app, fulfilling the driver's
-// ScanRequester seam and the scheduler's per-cluster requests.
+// inventoryScanRequester requests scans from PMM Extensions' om_inventory app, fulfilling the check scans the driver
+// paces and the scheduler's per-cluster requests.
 type inventoryScanRequester struct {
 	db  *reform.DB
 	l   *logrus.Entry
@@ -73,34 +90,38 @@ func newInventoryScanRequester(db *reform.DB, l *logrus.Entry, client *extension
 	return &inventoryScanRequester{db: db, l: l, app: client.app(probeAppModule)}
 }
 
-// RequestScan fulfils the driver's rescan seam: it asks om_inventory to scan an operation under the
-// profile the check set named, keyed so a retried request fulfils once. An install names its target
-// nodes and a cluster operation its members, so the request always carries a non-null subject list.
-func (r *inventoryScanRequester) RequestScan(operationID, profile, idempotencyKey string) error {
+// requestCheckScan asks om_inventory to scan an install's nodes or an operation's members, never a null list, under the
+// check set's profile, keyed so a retried request fulfils once, and returns the run recorded under the key.
+func (r *inventoryScanRequester) requestCheckScan(operationID, profile, idempotencyKey string) (*scanRun, error) {
 	subjects := []scanSubject{}
 	switch profile {
 	case scanProfileInstallCheck:
 		nodes, err := r.installSubjects(operationID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		subjects = append(subjects, nodes...)
 	case scanProfileImportCheck:
 		candidates, err := r.importSubjects(operationID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		subjects = append(subjects, candidates...)
 	default:
 		members, err := r.operationMemberSubjects(operationID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		subjects = append(subjects, members...)
 	}
-	return r.post(context.Background(), scanRequest{
+	run := &scanRun{}
+	err := r.post(context.Background(), scanRequest{
 		Profile: profile, IdempotencyKey: idempotencyKey, OperationID: operationID, Subjects: subjects,
-	})
+	}, run)
+	if err != nil {
+		return nil, err
+	}
+	return run, nil
 }
 
 // operationMemberSubjects lists a cluster operation's members as the per-host subjects its scan collects
@@ -182,17 +203,39 @@ func (r *inventoryScanRequester) importSubjects(operationID string) ([]scanSubje
 // RequestClusterScan asks om_inventory for a scan of one cluster's members, keyed so repeats in a
 // window fold into one; a non-empty pbmReader adds a cluster subject read through that member.
 func (r *inventoryScanRequester) RequestClusterScan(ctx context.Context, clusterID, profile, idempotencyKey, pbmReader string) error {
+	_, err := r.startClusterScan(ctx, clusterID, profile, idempotencyKey, pbmReader)
+	return err
+}
+
+// startClusterScan requests a scan of one cluster's members, as RequestClusterScan does, and returns the run
+// om_inventory recorded under the key, a new one or the one a repeat finds.
+func (r *inventoryScanRequester) startClusterScan(ctx context.Context, clusterID, profile, idempotencyKey, pbmReader string) (*scanRun, error) {
 	subjects, err := r.memberSubjects(clusterID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if pbmReader != "" {
 		cluster := scanSubject{SubjectKind: subjectKindCluster, SubjectKey: clusterID, Host: pbmReader}
 		subjects = append([]scanSubject{cluster}, subjects...)
 	}
-	return r.post(ctx, scanRequest{
+	run := &scanRun{}
+	err = r.post(ctx, scanRequest{
 		Profile: profile, IdempotencyKey: idempotencyKey, ClusterID: clusterID, Subjects: subjects,
-	})
+	}, run)
+	if err != nil {
+		return nil, err
+	}
+	return run, nil
+}
+
+// getScanRun reads a requested scan's current status.
+func (r *inventoryScanRequester) getScanRun(ctx context.Context, runID string) (*scanRun, error) {
+	run := &scanRun{}
+	err := r.app.call(asService(ctx), inventoryCall{method: http.MethodGet, path: inventoryPath("runs", runID)}, run)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read scan run %s: %w", runID, err)
+	}
+	return run, nil
 }
 
 // memberSubjects lists a cluster's live members as the per-host subjects a scan collects facts for,
@@ -226,9 +269,14 @@ func (r *inventoryScanRequester) memberPort(serviceID string) *uint16 {
 	return service.Port
 }
 
-// post sends one scan request as pmm-managed's own work and maps a failure to a profile-named error.
-func (r *inventoryScanRequester) post(ctx context.Context, body scanRequest) error {
-	err := r.app.call(asService(ctx), inventoryCall{method: http.MethodPost, path: "scans", body: body}, nil)
+// post sends one scan request as pmm-managed's own work, decoding the recorded run into out when it is set,
+// and maps a failure to a profile-named error.
+func (r *inventoryScanRequester) post(ctx context.Context, body scanRequest, out *scanRun) error {
+	var target any
+	if out != nil {
+		target = out
+	}
+	err := r.app.call(asService(ctx), inventoryCall{method: http.MethodPost, path: "scans", body: body}, target)
 	if err != nil {
 		return fmt.Errorf("failed to request %s scan: %w", body.Profile, err)
 	}

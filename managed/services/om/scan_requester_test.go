@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
@@ -59,10 +60,11 @@ func scanMember(t *testing.T, db *reform.DB, clusterID, serviceID string) string
 	return member.ID
 }
 
-// The requester fulfils both the driver's rescan seam and the scheduler's per-cluster seam.
+// The requester fulfils both the paced check scans and the scheduler's per-cluster seam.
 var (
-	_ ScanRequester        = (*inventoryScanRequester)(nil)
+	_ checkScanRequester   = (*inventoryScanRequester)(nil)
 	_ clusterScanRequester = (*inventoryScanRequester)(nil)
+	_ ScanRequester        = (*checkScans)(nil)
 )
 
 func scanRequesterFor(t *testing.T, db *reform.DB, handler http.HandlerFunc) *inventoryScanRequester {
@@ -87,7 +89,8 @@ func insertClusterlessOperation(t *testing.T, db *reform.DB) *models.OmOperation
 }
 
 func TestRequestScanPostsOperationRequest(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	op := insertClusterlessOperation(t, db)
 
 	var gotPath, gotMethod string
@@ -98,7 +101,7 @@ func TestRequestScanPostsOperationRequest(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	err := requester.RequestScan(op.ID, scanProfileImportCheck, op.ID+":3")
+	_, err := requester.requestCheckScan(op.ID, scanProfileImportCheck, op.ID+":3")
 	require.NoError(t, err)
 	assert.Equal(t, http.MethodPost, gotMethod)
 	assert.Equal(t, "/api/apps/om_inventory/scans", gotPath)
@@ -111,7 +114,8 @@ func TestRequestScanPostsOperationRequest(t *testing.T) {
 }
 
 func TestRequestScanPostsInstallNodeSubjects(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	params, err := json.Marshal(installParams{
 		NodeIDs: []string{"node-a", "node-b"},
 		Hosts:   map[string]string{"node-a": "exec-a", "node-b": "exec-b"},
@@ -130,7 +134,7 @@ func TestRequestScanPostsInstallNodeSubjects(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	err = requester.RequestScan(op.ID, scanProfileInstallCheck, op.ID+":1")
+	_, err = requester.requestCheckScan(op.ID, scanProfileInstallCheck, op.ID+":1")
 	require.NoError(t, err)
 	assert.Equal(t, scanProfileInstallCheck, gotBody.Profile)
 	assert.Equal(t, op.ID, gotBody.OperationID)
@@ -144,7 +148,8 @@ func TestRequestScanPostsInstallNodeSubjects(t *testing.T) {
 }
 
 func TestRequestClusterScanPostsMemberSubjects(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	memberA := scanMember(t, db, clusterID, uuid.New().String())
 	memberB := scanMember(t, db, clusterID, uuid.New().String())
@@ -173,7 +178,8 @@ func TestRequestClusterScanPostsMemberSubjects(t *testing.T) {
 }
 
 func TestRequestClusterScanPrependsPbmReaderSubject(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	memberA := scanMember(t, db, clusterID, uuid.New().String())
 
@@ -195,13 +201,118 @@ func TestRequestClusterScanPrependsPbmReaderSubject(t *testing.T) {
 }
 
 func TestRequestScanSurfacesAnExtensionsFailure(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	op := insertClusterlessOperation(t, db)
 	requester := scanRequesterFor(t, db, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
 
-	err := requester.RequestScan(op.ID, scanProfileManaged, op.ID+":1")
+	_, err := requester.requestCheckScan(op.ID, scanProfileManaged, op.ID+":1")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "managed")
+}
+
+// scanRunAnswer writes om_inventory's answer for a run: the fields its accepted and detail shapes share, and a field
+// pmm-managed does not read.
+func scanRunAnswer(t *testing.T, w http.ResponseWriter, code int, runID, state string) {
+	t.Helper()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_, err := w.Write([]byte(`{"run_id": "` + runID + `", "status": "` + state + `", "started_at": "2026-12-22T10:00:01.123456Z", "scope": null}`))
+	assert.NoError(t, err)
+}
+
+func TestRequestCheckScanReturnsTheRun(t *testing.T) {
+	t.Parallel()
+	db := parallelTestDB(t)
+	op := insertClusterlessOperation(t, db)
+	runID := uuid.New().String()
+	requester := scanRequesterFor(t, db, func(w http.ResponseWriter, _ *http.Request) {
+		scanRunAnswer(t, w, http.StatusAccepted, runID, "partial")
+	})
+
+	run, err := requester.requestCheckScan(op.ID, scanProfileImportCheck, op.ID+":3")
+	require.NoError(t, err)
+	assert.Equal(t, runID, run.RunID)
+	assert.Equal(t, scanRunPartial, run.Status)
+}
+
+func TestStartClusterScanReturnsTheRun(t *testing.T) {
+	t.Parallel()
+	db := parallelTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	runID := uuid.New().String()
+
+	var gotMethod, gotPath string
+	var gotBody scanRequest
+	requester := scanRequesterFor(t, db, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
+		scanRunAnswer(t, w, http.StatusAccepted, runID, "running")
+	})
+
+	run, err := requester.startClusterScan(t.Context(), clusterID, scanProfileManaged, "op-1/refresh/1/0", "")
+	require.NoError(t, err)
+	assert.Equal(t, http.MethodPost, gotMethod)
+	assert.Equal(t, "/api/apps/om_inventory/scans", gotPath)
+	assert.Equal(t, "op-1/refresh/1/0", gotBody.IdempotencyKey)
+	assert.Equal(t, clusterID, gotBody.ClusterID)
+	assert.Equal(t, runID, run.RunID)
+	assert.Equal(t, scanRunRunning, run.Status)
+	assert.Equal(t, "2026-12-22T10:00:01.123456Z", run.StartedAt.Format(time.RFC3339Nano),
+		"a zero start would count every earlier reading as collected since the scan")
+}
+
+func TestStartClusterScanSurfacesARefusal(t *testing.T) {
+	t.Parallel()
+	db := parallelTestDB(t)
+	clusterID := lockCluster(t, db.Querier)
+	requester := scanRequesterFor(t, db, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, err := w.Write([]byte(`{"detail": "Could not queue the scan: PMM Extensions' task queue is not answering"}`))
+		assert.NoError(t, err)
+	})
+
+	run, err := requester.startClusterScan(t.Context(), clusterID, scanProfileManaged, "op-1/refresh/1/0", "")
+	assert.Nil(t, run)
+	assert.EqualError(t, err, "failed to request managed scan: rpc error: code = Unavailable desc = "+
+		"Could not queue the scan: PMM Extensions' task queue is not answering")
+}
+
+func TestGetScanRunReadsTheRun(t *testing.T) {
+	t.Parallel()
+	db := parallelTestDB(t)
+	runID := uuid.New().String()
+
+	var gotMethod, gotPath string
+	requester := scanRequesterFor(t, db, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		scanRunAnswer(t, w, http.StatusOK, runID, "partial")
+	})
+
+	run, err := requester.getScanRun(t.Context(), runID)
+	require.NoError(t, err)
+	assert.Equal(t, http.MethodGet, gotMethod)
+	assert.Equal(t, "/api/apps/om_inventory/runs/"+runID, gotPath)
+	assert.Equal(t, runID, run.RunID)
+	assert.Equal(t, scanRunPartial, run.Status)
+	assert.Equal(t, "2026-12-22T10:00:01.123456Z", run.StartedAt.Format(time.RFC3339Nano))
+}
+
+func TestGetScanRunSurfacesAMissingRun(t *testing.T) {
+	t.Parallel()
+	db := parallelTestDB(t)
+	runID := uuid.New().String()
+	requester := scanRequesterFor(t, db, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, err := w.Write([]byte(`{"detail": "Scan ` + runID + ` not found"}`))
+		assert.NoError(t, err)
+	})
+
+	run, err := requester.getScanRun(t.Context(), runID)
+	assert.Nil(t, run)
+	assert.EqualError(t, err, "failed to read scan run "+runID+": rpc error: code = NotFound desc = Scan "+runID+" not found")
 }

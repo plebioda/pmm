@@ -27,6 +27,7 @@ The datasets list shows each dataset's status, services and time window, and say
 
 - [PMM-15878](https://perconadev.atlassian.net/browse/PMM-15878), [PMM-15879](https://perconadev.atlassian.net/browse/PMM-15879): You can now find out which MongoDB clusters need attention, and why, in one place. On the redesigned **MongoDB > Operations > Fleet** page, [list the unhealthy clusters](../use/mongodb-operations.md#find-out-which-clusters-need-attention), then click a cluster to [check its members, alerts and recent events](../use/mongodb-operations.md#view-cluster-details).
 - [PMM-14961](https://perconadev.atlassian.net/browse/PMM-14961): **PMM Dump** now runs in native PMM UI. The **Ignore load** option is now called **Export even when PMM Server is busy**, and it's still on by default. See the [highlight](#create-pmm-dump-datasets-in-native-pmm-ui).
+- [PMM-15383](https://perconadev.atlassian.net/browse/PMM-15383): Operations for MongoDB can now take logical backups of a managed cluster on demand or on a schedule, list the backups in the cluster's storage, restore the cluster from one of them, and delete the ones that you or a backup policy no longer keep. See [Back up managed MongoDB clusters](../use/mongodb-operations-backup.md), [Schedule backups of managed MongoDB clusters](../use/mongodb-operations-backup-schedules.md), and [Restore managed MongoDB clusters](../use/mongodb-operations-restore.md).
 
 ## ✅ Fixed issues
 

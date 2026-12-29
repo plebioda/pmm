@@ -21,6 +21,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"gopkg.in/reform.v1"
@@ -56,6 +57,10 @@ func (s *Service) TriggerUninstall(ctx context.Context, req *omv1.TriggerUninsta
 			return nil
 		}
 		txErr = refuseLockedCluster(tx, clusterID)
+		if txErr != nil {
+			return txErr
+		}
+		txErr = refuseInstalledPbm(tx, clusterID)
 		if txErr != nil {
 			return txErr
 		}
@@ -211,20 +216,69 @@ func openUninstallOperation(tx *reform.TX, clusterID string) (string, error) {
 	return id, nil
 }
 
-// refuseLockedCluster refuses when another operation already holds the cluster lock, naming the holder so
-// the caller can see what to wait for.
+// refuseLockedCluster refuses when another operation already holds the cluster lock or backup-agent work is open
+// on it, naming the holder so the caller can see what to wait for.
 func refuseLockedCluster(tx *reform.TX, clusterID string) error {
 	var holder string
 	err := tx.QueryRow(
 		"SELECT operation_id FROM om_locks WHERE resource_kind = 'cluster' AND resource_id = $1 LIMIT 1",
 		clusterID).Scan(&holder)
-	if err != nil {
-		if errors.Is(err, reform.ErrNoRows) {
-			return nil
-		}
+	if err == nil {
+		return status.Errorf(codes.FailedPrecondition, "cluster %s is busy with operation %s", clusterID, holder)
+	}
+	if !errors.Is(err, reform.ErrNoRows) {
 		return status.Errorf(codes.Internal, "failed to check the cluster lock: %s", err)
 	}
-	return status.Errorf(codes.FailedPrecondition, "cluster %s is busy with operation %s", clusterID, holder)
+	return refusePbmWork(tx, clusterID)
+}
+
+// refusePbmWork refuses while a backup-agent operation is open on the cluster, another operation holds its backup lock, or
+// PMM blocks writes there.
+func refusePbmWork(tx *reform.TX, clusterID string) error {
+	var id, kind string
+	var opStatus models.OmOperationStatus
+	err := tx.QueryRow(
+		"SELECT id, kind, status FROM om_operations WHERE cluster_id = $1 AND kind = ANY($2) "+
+			"AND status NOT IN ('succeeded', 'cancelled', 'rolled_back', 'abandoned', 'external') LIMIT 1",
+		clusterID, pq.Array(pbmKinds)).Scan(&id, &kind, &opStatus)
+	if err == nil {
+		return busyClusterError(clusterID, kind+" operation", id, opStatus)
+	}
+	if !errors.Is(err, reform.ErrNoRows) {
+		return status.Errorf(codes.Internal, "failed to check for an open backup-agent operation: %s", err)
+	}
+	err = tx.QueryRow(
+		"SELECT operation_id FROM om_locks WHERE resource_kind = 'pbm_op' AND resource_id = $1 LIMIT 1",
+		clusterID).Scan(&id)
+	if err == nil {
+		return status.Errorf(codes.FailedPrecondition, "cluster %s is busy with operation %s", clusterID, id)
+	}
+	if !errors.Is(err, reform.ErrNoRows) {
+		return status.Errorf(codes.Internal, "failed to check the cluster's backup lock: %s", err)
+	}
+	return refuseWriteBlocked(tx, clusterID)
+}
+
+// refuseInstalledPbm refuses a cluster uninstall, which leaves the backup agent, while PMM's agent or storage key is on
+// a managed cluster, where UninstallPbm can remove them; a released cluster's agent belongs to its new owner.
+func refuseInstalledPbm(tx *reform.TX, clusterID string) error {
+	var clusterStatus models.OmClusterStatus
+	err := tx.QueryRow("SELECT status FROM om_clusters WHERE id = $1", clusterID).Scan(&clusterStatus)
+	if err != nil {
+		return status.Errorf(codes.Internal, "failed to read the status of cluster %s: %s", clusterID, err)
+	}
+	if clusterStatus != models.OmClusterManaged {
+		return nil
+	}
+	live, err := livePbmItems(tx.Querier, clusterID, pbmItemPurpose)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+	if live > 0 {
+		return status.Errorf(codes.FailedPrecondition,
+			"PMM installed Percona Backup for MongoDB on cluster %s; uninstall PBM first", clusterID)
+	}
+	return enactError(refuseKeyLeftBehind(tx.Querier, clusterID))
 }
 
 // sealUninstallPlan reads the cluster's live members, its install marker run id and its accepted-state

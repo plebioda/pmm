@@ -197,6 +197,9 @@ type ConfirmOperationBody struct {
 	// The server-validated confirm phrase, for a kind that seals one on the operation; a
 	// kind that seals none ignores it.
 	ConfirmPhrase *string `json:"confirm_phrase,omitempty"`
+
+	// Whether the cluster's scheduled backups go on when the confirmed restore succeeds; refused for any other kind.
+	ResumeBackupSchedules *bool `json:"resume_backup_schedules,omitempty"`
 }
 
 // Validate validates this confirm operation body
@@ -637,6 +640,21 @@ type ConfirmOperationOKBodyOperation struct {
 	// The om_bootstrap run an install operation created to carry out the install, once it
 	// has one; unset while an install is still checking, and for kinds that run no bootstrap.
 	BootstrapRunID *string `json:"bootstrap_run_id,omitempty"`
+
+	// Why a backup-agent operation did not succeed.
+	ErrorDetail *string `json:"error_detail,omitempty"`
+
+	// The host of the member the failed step ran on.
+	ErrorMemberHost *string `json:"error_member_host,omitempty"`
+
+	// The code of why a backup-agent operation did not succeed.
+	FailureReason *string `json:"failure_reason,omitempty"`
+
+	// The operation that replaced this abandoned one; unset otherwise.
+	SupersededBy *string `json:"superseded_by,omitempty"`
+
+	// The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.
+	WaitingDetail *string `json:"waiting_detail,omitempty"`
 }
 
 // Validate validates this confirm operation OK body operation

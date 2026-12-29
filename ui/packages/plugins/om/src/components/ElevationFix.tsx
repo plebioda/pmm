@@ -12,17 +12,13 @@
  * GNU Affero General Public License for more details.
  */
 
-import {
-  Box,
-  IconButton,
-  InputAdornment,
-  TextField,
-  Typography,
-} from '@mui/material';
-import CheckIcon from '@mui/icons-material/Check';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import { useCopyToClipboard } from '@pmm-extensions/framework';
-import type { OmAgentElevation } from '../types';
+import { Box, Typography } from '@mui/material';
+import { CommandField } from './CommandField';
+import type {
+  OmAgentElevation,
+  OmInventoryHost,
+  OmInventoryService,
+} from '../types';
 
 /** The measured elevations that cannot manage a mongod, so install and import block on them until fixed. */
 export const ELEVATION_CANNOT_MANAGE: OmAgentElevation[] = [
@@ -42,6 +38,25 @@ export const ELEVATION_ERROR_CODES = [
 export const needsElevationFix = (
   elevation?: OmAgentElevation | null
 ): boolean => elevation != null && ELEVATION_CANNOT_MANAGE.includes(elevation);
+
+/** Whether a cluster service only votes, so a host that runs only it carries no agent to fix. */
+const isArbiterService = (service: OmInventoryService): boolean =>
+  (service.role ?? '').toUpperCase() === 'ARBITER';
+
+/** The hosts of a cluster's data members whose pmm-agent cannot elevate, never the PMM Server node or an arbiter's. */
+export const clusterBlockedHosts = (
+  hosts: OmInventoryHost[] | undefined,
+  clusterId: string
+): OmInventoryHost[] =>
+  (hosts ?? []).filter(
+    (host) =>
+      !host.is_pmm_server_node &&
+      needsElevationFix(host.agent_elevation) &&
+      host.services.some(
+        (service) =>
+          service.om_cluster_id === clusterId && !isArbiterService(service)
+      )
+  );
 
 /** The one-line statement of an elevation block, for a chip tooltip or a wizard heading. */
 export const ELEVATION_REASON =
@@ -68,10 +83,8 @@ export const ElevationFix = ({
   user?: string | null;
   elevation?: OmAgentElevation | null;
 }) => {
-  const clipboard = useCopyToClipboard();
   const agentUser = safeAgentUser(user);
   const command = sudoersCommand(agentUser);
-  const label = clipboard.copied ? 'Copied' : 'Copy command';
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
       <Typography variant="subtitle2">{host}</Typography>
@@ -79,37 +92,7 @@ export const ElevationFix = ({
         Its pmm-agent runs as <strong>{agentUser}</strong> and cannot become
         root. Run this on {host} as an administrator:
       </Typography>
-      <TextField
-        value={command}
-        multiline
-        fullWidth
-        size="small"
-        slotProps={{
-          htmlInput: {
-            readOnly: true,
-            sx: { fontFamily: 'monospace', fontSize: '0.8rem' },
-          },
-          input: {
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton
-                  edge="end"
-                  size="small"
-                  aria-label={label}
-                  title={label}
-                  onClick={() => void clipboard.copy(command)}
-                >
-                  {clipboard.copied ? (
-                    <CheckIcon color="success" />
-                  ) : (
-                    <ContentCopyIcon />
-                  )}
-                </IconButton>
-              </InputAdornment>
-            ),
-          },
-        }}
-      />
+      <CommandField command={command} />
       {elevation === 'AGENT_ELEVATION_NO_NEW_PRIVILEGES' && (
         <Typography
           variant="caption"

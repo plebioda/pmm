@@ -41,19 +41,26 @@ type dropRunner interface {
 	getRun(ctx context.Context, runID string) (*extensionsDbopsRun, error)
 }
 
-// releaseStepExecutor runs a release's drop-user step, dispatching the automation user's removal to a
-// candidate member and advancing to the next when a target was not the primary.
+// releaseStepExecutor runs a release's steps: it dispatches the automation user's removal to a candidate member, advancing to the
+// next when a target was not the primary, and has the storage key steps run as a backup-agent operation's.
 type releaseStepExecutor struct {
 	db    *reform.DB
 	dbops dropRunner
+	keys  *pbmStepExecutor
 	op    *models.OmOperation
 	l     *logrus.Entry
 }
 
 // Run maps om_dbops's outcome onto the step: dropped or already-absent is ok, unauthorized blocks, a
 // non-primary target advances to the next member, a vanished dispatch re-sends, a running run is pending.
-func (e *releaseStepExecutor) Run(ctx context.Context, _ StepPlan, idempotencyKey string) (StepResultKind, []byte, error) {
+func (e *releaseStepExecutor) Run(ctx context.Context, plan StepPlan, idempotencyKey string) (StepResultKind, []byte, error) {
 	ctx = asService(ctx)
+	switch plan.Step {
+	case pbmStorageKeyStep:
+		return e.runKeyStep(ctx, plan, idempotencyKey)
+	case releaseKeyCheckStep:
+		return e.runKeyCheckStep()
+	}
 	candidates := releaseCandidateMembers(releaseParamsOf(e.op))
 	if len(candidates) == 0 {
 		return StepResultOk, nil, nil
@@ -112,7 +119,7 @@ func (e *releaseStepExecutor) dispatchMember(
 		IdempotencyKey:     dbopsIdempotencyKey(idempotencyKey, index, dispatch),
 		ReplicaSetName:     params.ReplicaSetName,
 		TargetHost:         member.Host,
-		Port:               uint32(e.memberPort(member)),
+		Port:               uint32(memberServicePort(e.db.Querier, e.l, member.ServiceID)),
 		AutomationUsername: params.AutomationUsername,
 		AutomationPassword: automationPassword,
 	})
@@ -134,20 +141,6 @@ func (e *releaseStepExecutor) automationPassword(params releaseParams) (string, 
 		return "", fmt.Errorf("release %s: failed to read the automation secret: %w", e.op.ID, err)
 	}
 	return string(secret.Payload), nil
-}
-
-// memberPort returns the port the member's registered service listens on, or the default when the
-// service carries none or cannot be resolved.
-func (e *releaseStepExecutor) memberPort(member releaseMember) uint16 {
-	if member.ServiceID == nil {
-		return importDefaultMongoDBPort
-	}
-	service, err := models.FindServiceByID(e.db.Querier, *member.ServiceID)
-	if err != nil || service.Port == nil {
-		e.l.WithField("service_id", *member.ServiceID).Warn("failed to resolve the member service port; using the default")
-		return importDefaultMongoDBPort
-	}
-	return *service.Port
 }
 
 // refFromStep returns the om_dbops dispatch a prior probe recorded on the step, or an empty reference

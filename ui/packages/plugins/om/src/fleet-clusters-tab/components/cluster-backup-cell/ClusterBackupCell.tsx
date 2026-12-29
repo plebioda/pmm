@@ -15,11 +15,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { BackupBadge } from '../../../components/BackupBadge';
+import { ClusterBackupControls } from '../../../components/ClusterBackupControls';
 import { Unavailable } from '../../../components/Unavailable';
 import type { OmClusterRow } from '../../../types';
 
-/** A managed cluster's backup posture: its PBM badge, an unavailable marker while the summary is absent, or "not managed" for a monitored cluster. */
+/** A managed cluster's backup state and controls, an unavailable marker while the summary is absent, or "not managed" for a monitored cluster. */
 export const ClusterBackupCell = ({
   cluster,
   pbmFailed,
@@ -32,7 +32,12 @@ export const ClusterBackupCell = ({
     return <Unavailable reason="not_managed" />;
   }
   if (cluster.pbm_summary) {
-    return <BackupBadge summary={cluster.pbm_summary} />;
+    return (
+      <ClusterBackupControls
+        summary={cluster.pbm_summary}
+        clusterName={cluster.cluster_name ?? null}
+      />
+    );
   }
   return (
     <Unavailable reason={pbmFailed ? 'backup_unavailable' : 'backup_pending'} />

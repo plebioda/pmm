@@ -28,13 +28,16 @@ import {
   DialogTitle,
   LinearProgress,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@pmm-extensions/api';
 import { OM_ROUTE_AUTOMATIONS } from '../constants';
+import { useStorageKeys } from '../storageKeyHooks';
 import { useOmBase } from '../useOmBase';
+import { ConfirmPhraseField } from './ConfirmPhraseField';
 import { OmError } from './OmError';
+import { UninstallStorageKeys } from './StorageKeyNotices';
 import {
   isOperationBusy,
   useCancelOperation,
@@ -225,6 +228,11 @@ export const UninstallDialog = ({
     true,
     opData?.operation?.version
   );
+  const { isAdmin } = useAuth();
+  const { isLoading: readingKeys } = useStorageKeys({
+    clusterId,
+    enabled: isAdmin,
+  });
   const confirm = useConfirmOperation();
   const cancel = useCancelOperation();
   const adoptLivePlan = useConfirmUninstallLivePlan();
@@ -253,6 +261,7 @@ export const UninstallDialog = ({
 
   const confirmReady =
     report?.ready === true &&
+    !readingKeys &&
     operation !== undefined &&
     typed === report.confirm_phrase;
 
@@ -333,6 +342,7 @@ export const UninstallDialog = ({
         {!running && !terminal && report && (
           <Stack spacing={2}>
             <ReportBody report={report} />
+            <UninstallStorageKeys clusterId={clusterId} />
 
             {report.drifted && (
               <Alert
@@ -356,26 +366,11 @@ export const UninstallDialog = ({
             )}
 
             {report.ready && (
-              <Box>
-                <Typography variant="body2" sx={{ mb: 1 }}>
-                  Type{' '}
-                  <Box
-                    component="span"
-                    sx={{ fontWeight: 700, whiteSpace: 'pre-wrap' }}
-                  >
-                    {report.confirm_phrase}
-                  </Box>{' '}
-                  to confirm.
-                </Typography>
-                <TextField
-                  fullWidth
-                  size="small"
-                  value={typed}
-                  autoComplete="off"
-                  placeholder={report.confirm_phrase}
-                  onChange={(event) => setTyped(event.target.value)}
-                />
-              </Box>
+              <ConfirmPhraseField
+                phrase={report.confirm_phrase}
+                value={typed}
+                onChange={setTyped}
+              />
             )}
 
             {confirm.isError && (

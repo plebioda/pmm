@@ -32,6 +32,7 @@
  */
 
 import { differenceInMilliseconds, isValid, parseISO } from 'date-fns';
+import { formatTimestamp } from '@pmm-extensions/framework';
 
 /** Placeholder for a value that has no usable timestamp behind it. */
 const NO_VALUE = '—';
@@ -176,6 +177,10 @@ export function formatRunElapsed(
   return formatCompactDuration(seconds) || '0s';
 }
 
+/** A timestamp's date, time and zone, for text where how long ago it was is not enough; empty when there is none. */
+export const exactTime = (iso: string | null | undefined): string =>
+  formatTimestamp(iso)?.title ?? '';
+
 /** The noun for a count: `cluster` at 1, `clusters` otherwise (including 0). */
 export function pluralize(
   count: number,
@@ -219,9 +224,16 @@ export function formatSeconds(seconds: number): string {
 
 const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 
-/** `61 GiB`, `1.6 TiB`: one decimal below 10, whole numbers above. */
-export function formatBytes(bytes: number): string {
-  let value = Math.max(0, bytes);
+/** `61 GiB`, `1.6 TiB`: one decimal below 10, whole numbers above; empty when there is no size, as the wire's int64 string or a number. */
+export function formatBytes(bytes: string | number | null | undefined): string {
+  if (bytes === null || bytes === undefined || bytes === '') {
+    return '';
+  }
+  const parsed = Number(bytes);
+  if (!Number.isFinite(parsed)) {
+    return '';
+  }
+  let value = Math.max(0, parsed);
   let unit = 0;
   while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
     value /= 1024;

@@ -27,18 +27,30 @@ import (
 	"github.com/percona/pmm/managed/models"
 )
 
-// uninstallOnEnterRunning moves the cluster to removing in the enter-running transaction; it is
-// idempotent, moving only a managed or monitored cluster.
+// uninstallOnEnterRunning refuses while backup-agent work or items remain, then restarts the deadline and moves the
+// cluster to removing; it is idempotent, moving only a managed or monitored cluster.
 func uninstallOnEnterRunning(tx *reform.TX, op *models.OmOperation) error {
 	params := uninstallParamsOf(op)
-	_, err := tx.Exec(
+	err := refuseClusterPbmWork(tx, params.ClusterID)
+	if err != nil {
+		return err
+	}
+	err = refuseInstalledPbm(tx, params.ClusterID)
+	if err != nil {
+		return err
+	}
+	err = restartDeadline(tx, op.ID, uninstallDeadline)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(
 		"UPDATE om_clusters SET status = $1, updated_at = now() WHERE id = $2 AND status IN ($3, $4)",
 		models.OmClusterRemoving, params.ClusterID, models.OmClusterManaged, models.OmClusterMonitored)
 	return err
 }
 
-// uninstallOnSucceeded settles the cluster's owned items (clearing before_secret_id to lift the
-// RESTRICT) then deletes its own secrets and tombstones the cluster, replica sets and members.
+// uninstallOnSucceeded settles the cluster's owned items (clearing before_secret_id to lift the RESTRICT), deletes
+// its own secrets and its backup settings, and tombstones the cluster, replica sets and members.
 func uninstallOnSucceeded(tx *reform.TX, op *models.OmOperation) error {
 	params := uninstallParamsOf(op)
 	err := settleClusterRecords(tx, op, params.ClusterID)
@@ -124,20 +136,27 @@ func deregisterClusterServices(tx *reform.TX, clusterID string) error {
 	return nil
 }
 
-// settleClusterRecords settles the cluster's owned items (clearing before_secret_id to lift the
-// RESTRICT) and deletes its own non-owner-scoped secrets; owner_kind secrets survive.
+// settleClusterRecords settles the cluster's owned items (clearing before_secret_id to lift the RESTRICT) but those of a typed
+// storage key, and deletes its own non-owner-scoped secrets and its backup settings; owner_kind secrets survive.
 func settleClusterRecords(tx *reform.TX, op *models.OmOperation, clusterID string) error {
 	_, err := tx.Exec(
 		"UPDATE om_owned_items SET state = $1, before_secret_id = NULL, removed_by_operation = $2, updated_at = now() "+
-			"WHERE cluster_id = $3 AND state <> $1",
-		models.OmOwnedRemoved, op.ID, clusterID)
+			"WHERE cluster_id = $3 AND state <> $1 AND purpose <> $4",
+		models.OmOwnedRemoved, op.ID, clusterID, storageKeyItemPurpose)
 	if err != nil {
 		return err
 	}
 	_, err = tx.Exec(
 		"DELETE FROM om_secrets WHERE cluster_id = $1 AND owner_kind IS NULL",
 		clusterID)
-	return err
+	if err != nil {
+		return err
+	}
+	err = deleteClusterBackupSettings(tx, clusterID)
+	if err != nil {
+		return err
+	}
+	return deleteClusterRestoreChecks(tx, clusterID)
 }
 
 // tombstoneCluster tombstones the cluster, its replica sets and its members; the live-unique indexes

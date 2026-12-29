@@ -1091,12 +1091,66 @@ message TriggerImportResponse {
 message TriggerReleaseRequest {
   // The managed cluster to release.
   string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // Leave the backup storage key that PMM placed on the members there; PMM removes it otherwise.
+  bool keep_storage_key = 2;
 }
 
 // TriggerReleaseResponse acknowledges a checking release operation, before anything is removed.
 message TriggerReleaseResponse {
   // The release operation's id. Poll GetOperation for its progress.
   string operation_id = 1;
+}
+
+// ReleaseStorageKey is the backup storage key that PMM placed on a cluster's members, never its value or its id.
+message ReleaseStorageKey {
+  // The hosts that hold the key or may hold it.
+  repeated string hosts = 1;
+  // The scope the key was typed for.
+  OmSettingSource scope = 2;
+  // The projects the key was typed for.
+  repeated string project_names = 3;
+  // Whether every data-bearing member is known to use the key.
+  bool on_every_member = 4;
+}
+
+// GetReleasePlanRequest asks what releasing a cluster would have to decide.
+message GetReleasePlanRequest {
+  // The managed cluster.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// GetReleasePlanResponse is what a person decides before a release starts.
+message GetReleasePlanResponse {
+  // The storage key to remove or to keep; unset when no member holds one.
+  ReleaseStorageKey storage_key = 1;
+  // The cluster's open release, whose choice stands; unset when there is none.
+  optional string operation_id = 2;
+}
+
+// GetReleaseReportRequest asks what a release does with the backup storage key.
+message GetReleaseReportRequest {
+  // The release operation.
+  string operation_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// GetReleaseReportResponse is what a release does, or did, with the backup storage key.
+message GetReleaseReportResponse {
+  // The release operation.
+  string operation_id = 1;
+  // The cluster it releases.
+  string cluster_id = 2;
+  // Whether the key stays on the members.
+  bool keep_storage_key = 3;
+  // The key and the members it is about; unset when none holds one.
+  ReleaseStorageKey storage_key = 4;
+  // The hosts that keep the key and that PMM could not clean up.
+  repeated string uncleaned_hosts = 5;
+  // The hosts the release removed the key from.
+  repeated string removed_hosts = 6;
+  // The hosts from which the release could not remove the key.
+  repeated string failed_hosts = 7;
+  // The hosts that hold the key and whose members have not answered the check yet.
+  repeated string unread_hosts = 8;
 }
 
 message TriggerElevationFixRequest {
@@ -1107,6 +1161,612 @@ message TriggerElevationFixRequest {
 message TriggerElevationFixResponse {
   // The fix-elevation operation's id; poll GetOperation for its progress.
   string operation_id = 1;
+}
+
+// InstallPbmRequest asks to install Percona Backup for MongoDB on one managed cluster.
+message InstallPbmRequest {
+  // The managed replica-set cluster to install Percona Backup for MongoDB on.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // The Percona Backup for MongoDB release to install, as "2.18.0", the oldest PMM installs; unset installs the release PMM ships.
+  optional string pbm_version = 2 [(validate.rules).string.pattern = "^[0-9]+\\.[0-9]+\\.[0-9]+$"];
+}
+
+// InstallPbmResponse acknowledges a checking install operation.
+message InstallPbmResponse {
+  // The install operation's id; poll GetOperation for its progress.
+  string operation_id = 1;
+}
+
+// UninstallPbmRequest asks to remove the Percona Backup for MongoDB PMM installed on one managed cluster.
+message UninstallPbmRequest {
+  // The managed cluster to remove the Percona Backup for MongoDB that PMM installed from.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// UninstallPbmResponse acknowledges a checking uninstall operation.
+message UninstallPbmResponse {
+  // The uninstall operation's id; poll GetOperation and confirm it once it awaits confirmation.
+  string operation_id = 1;
+}
+
+// ConfigurePbmRequest asks to apply a managed cluster's backup settings to the Percona Backup for MongoDB PMM installed.
+message ConfigurePbmRequest {
+  // The managed replica-set cluster whose backup agents take its backup settings.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // Only remove what an earlier change of the storage key left.
+  bool clean_up_storage_keys = 2;
+}
+
+// ConfigurePbmResponse acknowledges a checking configure operation.
+message ConfigurePbmResponse {
+  // The configure operation's id; poll GetOperation and confirm it once it awaits confirmation.
+  string operation_id = 1;
+}
+
+// BackupStatus is what PMM knows of a backup.
+enum BackupStatus {
+  BACKUP_STATUS_UNSPECIFIED = 0;
+  BACKUP_STATUS_RUNNING = 1;
+  BACKUP_STATUS_DONE = 2;
+  BACKUP_STATUS_FAILED = 3;
+  BACKUP_STATUS_CANCELLED = 4;
+  BACKUP_STATUS_MISSING = 5;
+}
+
+// BackupOrigin says how PMM came to know a backup.
+enum BackupOrigin {
+  BACKUP_ORIGIN_UNSPECIFIED = 0;
+  BACKUP_ORIGIN_ON_DEMAND = 1;
+  BACKUP_ORIGIN_FOUND = 2;
+  BACKUP_ORIGIN_SCHEDULED = 3;
+}
+
+// Backup is one backup of a managed cluster.
+message Backup {
+  // PMM's id of the backup.
+  string backup_id = 1;
+  // The managed cluster the backup is of.
+  string cluster_id = 2;
+  // The name Percona Backup for MongoDB gives it.
+  string name = 3;
+  // The kind of backup, such as "logical".
+  string type = 4;
+  // What PMM knows of the backup.
+  BackupStatus status = 5;
+  // How PMM came to know the backup.
+  BackupOrigin origin = 6;
+  // The operation that took the backup.
+  string operation_id = 7;
+  // The backup's size in the storage.
+  optional int64 size_bytes = 8;
+  // When the backup started.
+  optional google.protobuf.Timestamp started_at = 9;
+  // When the backup ended.
+  optional google.protobuf.Timestamp finished_at = 10;
+  // The time a restore of the backup brings the data back to.
+  optional google.protobuf.Timestamp restore_to = 11;
+  // The Percona Backup for MongoDB release that took the backup.
+  string pbm_version = 12;
+  // Codes of what to know before using the backup.
+  repeated string warnings = 13;
+  // When PMM last saw the backup in the storage.
+  optional google.protobuf.Timestamp last_seen_at = 14;
+  // Since when the storage has not listed the backup.
+  optional google.protobuf.Timestamp missing_since = 15;
+  // The open operation that deletes the backup.
+  string open_operation_id = 16;
+  // The backup policy rule whose retention the backup is kept by.
+  string rule_id = 17;
+  // The name of that rule.
+  string rule_name = 18;
+  // How often PMM failed to delete the backup, which the rule no longer keeps.
+  int32 cleanup_tries = 19;
+  // Why the last of these tries failed.
+  string cleanup_error = 20;
+  // Whether the backup stays until ConfirmBackupDeletions, as its rule does not keep it or will not after the next good one.
+  bool cleanup_unconfirmed = 21;
+  // Whether PMM cannot judge the backup for its rule and so never deletes it, as PBM shows it with an error.
+  bool cleanup_unjudged = 22;
+}
+
+// RunBackupRequest asks for a logical backup of a managed cluster.
+message RunBackupRequest {
+  // The managed replica-set cluster to back up.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // The rule of the cluster's backup policy whose retention the backup is kept by.
+  optional string rule_id = 2;
+}
+
+// RunBackupResponse acknowledges a checking backup operation.
+message RunBackupResponse {
+  // The backup operation's id; poll GetOperation for its progress.
+  string operation_id = 1;
+}
+
+// BackupScheduleState says whether a cluster's backup policy takes backups there, or the first reason why not.
+enum BackupScheduleState {
+  BACKUP_SCHEDULE_STATE_UNSPECIFIED = 0;
+  BACKUP_SCHEDULE_STATE_ACTIVE = 1;
+  BACKUP_SCHEDULE_STATE_NO_POLICY = 2;
+  BACKUP_SCHEDULE_STATE_POLICY_OFF = 3;
+  BACKUP_SCHEDULE_STATE_BACKUP_OFF = 4;
+  BACKUP_SCHEDULE_STATE_PAUSED = 5;
+  BACKUP_SCHEDULE_STATE_NOT_CONFIGURED = 6;
+  BACKUP_SCHEDULE_STATE_HELD = 7;
+  BACKUP_SCHEDULE_STATE_NO_RULE_ON = 8;
+}
+
+// ScheduledRule is a rule of a cluster's backup policy as it applies to the cluster.
+message ScheduledRule {
+  // The rule's id.
+  string rule_id = 1;
+  // The rule's name.
+  string name = 2;
+  // Whether the rule takes backups.
+  bool enabled = 3;
+  // When the rule is due next on the cluster; unset while it takes no backups there.
+  optional google.protobuf.Timestamp next_due_at = 4;
+  // Why PMM cannot read the rule's schedule and takes no backups by it.
+  string schedule_error = 5;
+  // The rule's last due time when it got no good backup and there was none since.
+  ScheduledBackup last_problem = 6;
+  // Whether no backup of the rule succeeded for two due times.
+  bool overdue = 7;
+}
+
+// GetBackupScheduleRequest asks for the backup schedule of a managed cluster.
+message GetBackupScheduleRequest {
+  // The managed cluster.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// GetBackupScheduleResponse returns the backup policy that applies to a cluster and when its rules are due.
+message GetBackupScheduleResponse {
+  // Whether the policy takes backups of the cluster, or why not.
+  BackupScheduleState state = 1;
+  // The policy that applies to the cluster.
+  string policy_id = 2;
+  // The policy's name.
+  string policy_name = 3;
+  // The policy's rules.
+  repeated ScheduledRule rules = 4;
+  // How many backups the rules no longer keep that PMM failed to delete three times or more; it tries again once a day.
+  int32 undeletable_backups = 5;
+  // How many backups stay until ConfirmBackupDeletions, as a rule does not keep them or will not after the next good one.
+  int32 unconfirmed_backups = 6;
+  // The digest of these backups that ConfirmBackupDeletions takes, empty when there are none.
+  string unconfirmed_digest = 7;
+  // Since when a restore holds the scheduled backups, unset when none does.
+  optional google.protobuf.Timestamp held_since = 8;
+  // The restore that holds them.
+  string held_by_operation_id = 9;
+  // How many backups of the rules PMM cannot judge and never deletes, as PBM shows them with an error; a person deletes them.
+  int32 unjudged_backups = 10;
+  // Since when PMM has been unable to delete old backups for one reason, set once that lasts an hour.
+  optional google.protobuf.Timestamp cleanup_stopped_since = 11;
+  // The reason, empty when there is none.
+  string cleanup_stopped_detail = 12;
+  // When the oldest backup that waits for ConfirmBackupDeletions began.
+  optional google.protobuf.Timestamp unconfirmed_oldest_at = 13;
+  // When the newest of them began.
+  optional google.protobuf.Timestamp unconfirmed_newest_at = 14;
+  // How many of them go once confirmed; the others go after the next good one.
+  int32 unconfirmed_now = 15;
+  // How many of unconfirmed_now stay for up to an hour, as they were just checked for a restore.
+  int32 unconfirmed_checked = 16;
+  // Whether PMM still compares the backups with new rules, so that the unconfirmed ones can change.
+  bool comparing = 17;
+}
+
+// ConfirmBackupDeletionsRequest confirms which backups of a cluster its backup policy may delete.
+message ConfirmBackupDeletionsRequest {
+  // The managed cluster.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // The unconfirmed_digest that GetBackupSchedule returned; refused when other backups wait by now.
+  string digest = 2 [(validate.rules).string.min_len = 1];
+}
+
+// ConfirmBackupDeletionsResponse is the response for ConfirmBackupDeletions.
+message ConfirmBackupDeletionsResponse {}
+
+// ResumeBackupSchedulesRequest ends the hold that a restore put on a cluster's scheduled backups.
+message ResumeBackupSchedulesRequest {
+  // The managed cluster.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// ResumeBackupSchedulesResponse is the response for ResumeBackupSchedules.
+message ResumeBackupSchedulesResponse {}
+
+// ScheduledBackupState is what became of a backup that was due.
+enum ScheduledBackupState {
+  SCHEDULED_BACKUP_STATE_UNSPECIFIED = 0;
+  SCHEDULED_BACKUP_STATE_WAITING = 1;
+  SCHEDULED_BACKUP_STATE_STARTED = 2;
+  SCHEDULED_BACKUP_STATE_SKIPPED = 3;
+  SCHEDULED_BACKUP_STATE_MISSED = 4;
+}
+
+// ScheduledBackup is a due time of a backup rule on a cluster and what became of it.
+message ScheduledBackup {
+  // PMM's id of the due time.
+  string run_id = 1;
+  // The rule that was due.
+  string rule_id = 2;
+  // The rule's name.
+  string rule_name = 3;
+  // When the backup was due.
+  google.protobuf.Timestamp due_at = 4;
+  // Until when the backup may start.
+  google.protobuf.Timestamp start_by = 5;
+  // What became of the backup.
+  ScheduledBackupState state = 6;
+  // The code of why the backup has not started, empty when there is nothing to say.
+  string reason = 7;
+  // Why the backup has not started.
+  string detail = 8;
+  // The last operation PMM started for it.
+  string operation_id = 9;
+  // The status of that operation.
+  string operation_status = 10;
+}
+
+// ListScheduledBackupsRequest asks for the due times of a managed cluster's backup rules.
+message ListScheduledBackupsRequest {
+  // The managed cluster.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // Maximum number of results per page.
+  optional int32 page_size = 2 [(validate.rules).int32.gte = 1];
+  // Index of the requested page, starts from 0.
+  optional int32 page_index = 3 [(validate.rules).int32.gte = 0];
+}
+
+// ListScheduledBackupsResponse returns the due times of a managed cluster's backup rules.
+message ListScheduledBackupsResponse {
+  // The due times, the latest first.
+  repeated ScheduledBackup scheduled_backups = 1;
+  // Total number of results.
+  int32 total_items = 2;
+  // Total number of pages.
+  int32 total_pages = 3;
+}
+
+// ListBackupsRequest asks for the backups of a managed cluster.
+message ListBackupsRequest {
+  // The managed cluster whose backups to list.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // Maximum number of results per page.
+  optional int32 page_size = 2 [(validate.rules).int32.gte = 1];
+  // Index of the requested page, starts from 0.
+  optional int32 page_index = 3 [(validate.rules).int32.gte = 0];
+}
+
+// ListBackupsResponse returns the backups of a managed cluster.
+message ListBackupsResponse {
+  // The backups, newest first.
+  repeated Backup backups = 1;
+  // Total number of results.
+  int32 total_items = 2;
+  // Total number of pages.
+  int32 total_pages = 3;
+}
+
+// DeleteBackupRequest asks to delete a backup from the cluster's storage.
+message DeleteBackupRequest {
+  // PMM's id of the backup to delete.
+  string backup_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// DeleteBackupResponse acknowledges a checking delete operation.
+message DeleteBackupResponse {
+  // The delete operation's id; poll GetOperation for its progress.
+  string operation_id = 1;
+}
+
+// CheckRestoreRequest asks what a restore of a backup to its cluster would change.
+message CheckRestoreRequest {
+  // PMM's id of the backup to check.
+  string backup_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// CheckRestoreResponse acknowledges a restore check.
+message CheckRestoreResponse {
+  // The check operation's id; poll GetOperation for its progress, then read its report with GetRestoreCheck.
+  string operation_id = 1;
+}
+
+// AllowWritesRequest asks to lift the write block PMM left on a cluster after a restore.
+message AllowWritesRequest {
+  // The managed cluster.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// AllowWritesResponse acknowledges the operation, which awaits a confirmation.
+message AllowWritesResponse {
+  // The operation's id; confirm it with ConfirmOperation.
+  string operation_id = 1;
+  // Whether the restore, or an earlier abandoned one, may still be writing, as PMM cannot tell that it is over.
+  bool restore_may_be_writing = 2;
+}
+
+// MarkClusterRepairedRequest says that a partly restored cluster was repaired in another way.
+message MarkClusterRepairedRequest {
+  // The managed cluster.
+  string cluster_id = 1 [(validate.rules).string.min_len = 1];
+  // The word REPAIRED, the cluster's name and the first 8 characters of the failed restore's id, as PbmSummary gives it.
+  string confirm_phrase = 2 [(validate.rules).string.min_len = 1];
+}
+
+// MarkClusterRepairedResponse acknowledges the mark.
+message MarkClusterRepairedResponse {
+  // The operation that records who marked the cluster as repaired, and when.
+  string operation_id = 1;
+}
+
+// RunRestoreRequest asks to replace a cluster's data with a backup's.
+message RunRestoreRequest {
+  // PMM's id of the backup to restore.
+  string backup_id = 1 [(validate.rules).string.min_len = 1];
+  // The check of this backup, at most an hour old, whose databases the restore may drop.
+  string check_operation_id = 2 [(validate.rules).string.min_len = 1];
+}
+
+// RunRestoreResponse acknowledges a restore, which awaits a confirmation once PMM has checked the cluster.
+message RunRestoreResponse {
+  // The operation's id; read what it drops and the phrase to type with GetRestore, then confirm it with ConfirmOperation.
+  string operation_id = 1;
+}
+
+// RestoreState is how far a restore got, as far as PMM can tell.
+enum RestoreState {
+  RESTORE_STATE_UNSPECIFIED = 0;
+  RESTORE_STATE_PLANNED = 1;
+  RESTORE_STATE_SENDING = 2;
+  RESTORE_STATE_RUNNING = 3;
+  RESTORE_STATE_DONE = 4;
+  RESTORE_STATE_FAILED = 5;
+  RESTORE_STATE_LOST = 6;
+  RESTORE_STATE_UNFENCED = 7;
+  RESTORE_STATE_NOT_STARTED = 8;
+  RESTORE_STATE_UNKNOWN = 9;
+}
+
+// WriteBlockState is whether PMM's own write block is on, off, or was to go on without PMM having seen it on yet.
+enum WriteBlockState {
+  WRITE_BLOCK_STATE_UNSPECIFIED = 0;
+  WRITE_BLOCK_STATE_ON = 1;
+  WRITE_BLOCK_STATE_OFF = 2;
+  WRITE_BLOCK_STATE_UNKNOWN = 3;
+}
+
+// GetRestoreRequest asks for one restore.
+message GetRestoreRequest {
+  // The restore operation.
+  string operation_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// GetRestoreResponse is a restore: what it drops, how it stands and what it found.
+message GetRestoreResponse {
+  // The restore operation.
+  string operation_id = 1;
+  // The cluster.
+  string cluster_id = 2;
+  // PMM's id of the backup.
+  string backup_id = 3;
+  // The name Percona Backup for MongoDB gives the backup.
+  string backup_name = 4;
+  // How far the restore got.
+  RestoreState state = 5;
+  // The name Percona Backup for MongoDB gives the restore; unset until it was sent.
+  optional string pbm_name = 6;
+  // The status Percona Backup for MongoDB last gave, in its own word.
+  string pbm_status = 7;
+  // What to type to confirm or abandon the restore; unset until it awaits a confirmation.
+  optional string confirm_phrase = 8;
+  // Every database the restore drops.
+  repeated RestoreDatabase databases = 9;
+  // What to tell the person who confirms.
+  repeated RestoreFinding notices = 10;
+  // What the restore found on its way.
+  repeated RestoreFinding warnings = 11;
+  // The clients seen connected while the restore ran that may have written.
+  repeated RestoreClient clients = 12;
+  // Whether the restore began to drop data, so that the cluster is only partly restored unless it finished.
+  bool data_dropped = 13;
+  // Whether PMM has lost sight of the restore, which may go on.
+  bool silent = 14;
+  // The host of the member the restore waits for; it goes on when the member is back.
+  string waits_for = 15;
+  // The namespace the restore's error names.
+  string error_namespace = 16;
+  // How the cluster differs from the backup after the restore; unset until compared.
+  RestoreComparison comparison = 17;
+  // When Percona Backup for MongoDB was seen to have started it.
+  optional google.protobuf.Timestamp started_at = 18;
+  // When it was seen to have ended.
+  optional google.protobuf.Timestamp finished_at = 19;
+  // When PMM last looked at it.
+  optional google.protobuf.Timestamp updated_at = 20;
+  // Whether the restore may still be writing or may still start.
+  bool may_be_writing = 21;
+  // Whether a new restore may replace this failed one.
+  bool can_restore_again = 22;
+  // The check the restore was started from; a later check of the backup replaces its report.
+  string check_operation_id = 23;
+  // Whether PMM's write block is on for the restore's cluster.
+  WriteBlockState write_block = 24;
+  // Whether ResumeOperation takes this restore now.
+  bool can_resume = 25;
+  // Whether AbandonOperation without allow_writes would lift PMM's write block now.
+  bool abandon_allows_writes = 26;
+  // Why such an abandon would keep the block, empty when it would not.
+  string write_block_stays_reason = 27;
+  // When PMM began to send the restore to Percona Backup for MongoDB, unset while it surely did not.
+  optional google.protobuf.Timestamp sent_at = 28;
+  // The host whose answer to the running step is overdue, empty when none.
+  string unanswered_host = 29;
+  // Since when PMM waits for that answer.
+  optional google.protobuf.Timestamp unanswered_since = 30;
+  // Whether the cluster's scheduled backups go on when the restore succeeds; no until it is confirmed.
+  bool resume_backup_schedules = 31;
+}
+
+// GetBackupRisksRequest asks which collections were renamed or dropped while a backup ran.
+message GetBackupRisksRequest {
+  // The backup.
+  string backup_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// GetBackupRisksResponse names the collections that make a backup doubtful.
+message GetBackupRisksResponse {
+  // Whether PMM knows namespaces_at_risk; only then does an empty list mean none.
+  bool namespaces_at_risk_known = 1;
+  // The collections of which the backup may lack data.
+  repeated string namespaces_at_risk = 2;
+  // Whether PMM knows restore_may_stop; only then does an empty list mean none.
+  bool restore_may_stop_known = 3;
+  // The collections that can stop a restore after the current data is deleted.
+  repeated string restore_may_stop = 4;
+}
+
+// GetRestoreCheckRequest asks for the report of a restore check.
+message GetRestoreCheckRequest {
+  // The check operation.
+  string operation_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// RestoreFinding is one thing to know before a restore.
+message RestoreFinding {
+  // The finding's code, such as "fcv_differs".
+  string code = 1;
+  // Whether the backup cannot be restored until this is solved.
+  bool blocking = 2;
+  // What was found and what to do.
+  string text = 3;
+}
+
+// RestoreDatabase is a database a restore drops.
+message RestoreDatabase {
+  // The database's name.
+  string name = 1;
+  // The database's size on disk.
+  optional int64 size_bytes = 2;
+}
+
+// RestoreDifference is one name that a backup and its cluster do not share, or in which they differ.
+message RestoreDifference {
+  // The database, namespace, user or role.
+  string name = 1;
+  // The index of the namespace, when it concerns one.
+  string index = 2;
+  // The options or index properties that differ, or that were not compared.
+  repeated string fields = 3;
+}
+
+// RestoreDifferences is one kind of difference.
+message RestoreDifferences {
+  // The first differences, by name.
+  repeated RestoreDifference items = 1;
+  // How many there are, listed or not.
+  int32 total = 2;
+}
+
+// RestoreNotCompared is something the comparison leaves open.
+message RestoreNotCompared {
+  // Its code, such as "users_not_recorded".
+  string code = 1;
+  // What was not compared and why.
+  string text = 2;
+  // Whether a part of the backup or the cluster was not known.
+  bool unknown = 3;
+  // The namespaces and indexes it concerns; unset when it concerns all or they are not known.
+  RestoreDifferences items = 4;
+}
+
+// RestoreComparisonResult is what a comparison of a cluster with a backup says; none looks at documents.
+enum RestoreComparisonResult {
+  RESTORE_COMPARISON_RESULT_UNSPECIFIED = 0;
+  RESTORE_COMPARISON_RESULT_DIFFERS = 1;
+  RESTORE_COMPARISON_RESULT_INCOMPLETE = 2;
+  RESTORE_COMPARISON_RESULT_MATCHES_COMPARED = 3;
+}
+
+// RestoreComparison is how a cluster differs from a backup.
+message RestoreComparison {
+  // What the comparison says as a whole.
+  RestoreComparisonResult result = 1;
+  // Every database a restore drops, in the backup or not.
+  repeated RestoreDatabase databases_dropped = 2;
+  // Databases a restore drops for good, as the backup lacks them.
+  RestoreDifferences databases_not_in_backup = 3;
+  // Namespaces a restore brings back.
+  RestoreDifferences namespaces_missing = 4;
+  // Namespaces a restore drops for good.
+  RestoreDifferences namespaces_extra = 5;
+  // Namespaces of the admin database that the backup lacks and a restore leaves.
+  RestoreDifferences namespaces_kept = 6;
+  // Namespaces whose type or options differ.
+  RestoreDifferences options_differ = 7;
+  // Indexes only the backup has.
+  RestoreDifferences indexes_missing = 8;
+  // Indexes only the cluster has.
+  RestoreDifferences indexes_extra = 9;
+  // Indexes whose key or properties differ.
+  RestoreDifferences indexes_differ = 10;
+  // Users only the cluster has, as "database.name".
+  RestoreDifferences users_removed = 11;
+  // Users only the backup has, as "database.name".
+  RestoreDifferences users_returning = 12;
+  // Roles only the cluster has, as "database.name".
+  RestoreDifferences roles_removed = 13;
+  // Roles only the backup has, as "database.name".
+  RestoreDifferences roles_returning = 14;
+  // What the comparison leaves open.
+  repeated RestoreNotCompared not_compared = 15;
+}
+
+// RestoreClient is the connections one application holds to the primary as one user.
+message RestoreClient {
+  // The name the application gives itself, which nothing proves.
+  string application = 1;
+  // The user, as "database.name"; empty for a connection that is not logged in.
+  string user = 2;
+  // How many connections, idle ones included.
+  int32 connections = 3;
+  // How many of them ran an operation.
+  int32 active = 4;
+}
+
+// GetRestoreCheckResponse is what a restore check found.
+message GetRestoreCheckResponse {
+  // The check operation.
+  string operation_id = 1;
+  // PMM's id of the backup.
+  string backup_id = 2;
+  // The cluster the backup is of.
+  string cluster_id = 3;
+  // The name Percona Backup for MongoDB gives the backup.
+  string backup_name = 4;
+  // When PMM made the report.
+  google.protobuf.Timestamp captured_at = 5;
+  // Whether no finding blocks a restore.
+  bool restorable = 6;
+  // What to know before a restore, the blocking findings first.
+  repeated RestoreFinding findings = 7;
+  // How the cluster differs from the backup; unset when the cluster could not be read.
+  RestoreComparison comparison = 8;
+  // The applications connected to the primary, the most connections first.
+  repeated RestoreClient clients = 9;
+  // How many connections all applications hold, listed or not.
+  int32 client_connections = 10;
+  // The time the backup restores to.
+  optional google.protobuf.Timestamp restore_to = 11;
+  // The cluster's newest write; unset when not known.
+  optional google.protobuf.Timestamp last_write = 12;
+  // Whether some clients are not listed.
+  bool clients_truncated = 13;
+  // When PMM last read which storage PBM uses; unset when never.
+  optional google.protobuf.Timestamp storage_read_at = 14;
 }
 
 // ConfirmUninstallLivePlanRequest asks to re-seal an uninstall plan that readiness blocked on drift to
@@ -1291,7 +1951,7 @@ message PbmSummary {
   string storage_type = 4;
   // Each backup agent the read saw across the cluster's members.
   repeated PbmAgent agents = 5;
-  // The backup or restore in progress, when one is running.
+  // The operation PBM names as running, unless it holds up nothing.
   PbmRunningOp running = 6;
   // Point-in-time recovery's configured and running state.
   PbmPitr pitr = 7;
@@ -1307,6 +1967,58 @@ message PbmSummary {
   bool stale = 12;
   // Each data-bearing member's backup-agent host facts, so a missing agent shows even when the read ran elsewhere.
   repeated PbmMemberHost members = 13;
+  // Whether PMM has backup-agent items on this cluster.
+  bool installed_by_operations = 14;
+  // The cluster's backup owner, empty when none is recorded.
+  string backup_owner = 15;
+  // The configure state, beside the read state.
+  PbmConfigureState configure = 16;
+  // Since when a restore left the cluster only partly restored, or may have, unset when none did; backups are refused meanwhile.
+  optional google.protobuf.Timestamp partly_restored_since = 17;
+  // Since when PMM's write block is on after a restore, unset when it is off.
+  optional google.protobuf.Timestamp writes_blocked_since = 18;
+  // What to type to mark a partly restored cluster as repaired; unset for any other cluster.
+  optional string mark_repaired_phrase = 19;
+  // Whether PMM did not see that restore delete data, so that the cluster may still be whole.
+  bool partly_restored_uncertain = 20;
+  // Whether the latest read found writes blocked on the cluster by someone other than PMM.
+  bool writes_blocked_elsewhere = 21;
+  // The cluster's scheduled backups; unset when PMM could not read them.
+  BackupScheduleSummary schedule = 22;
+}
+
+// BackupScheduleSummary is how the scheduled backups of a cluster stand.
+message BackupScheduleSummary {
+  // Whether the policy takes backups of the cluster, or why not.
+  BackupScheduleState state = 1;
+  // Since when a restore holds the scheduled backups, unset when none does.
+  optional google.protobuf.Timestamp held_since = 2;
+  // The restore that holds them.
+  string held_by_operation_id = 3;
+  // The newest of the rules' last problems.
+  ScheduledBackup last_problem = 4;
+  // Whether no backup of one of the rules succeeded for two due times.
+  bool overdue = 5;
+  // How many backups the rules no longer keep that PMM failed to delete three times or more; it tries again once a day.
+  int32 undeletable_backups = 6;
+  // How many rules that are on have a schedule PMM cannot read, so that they take no backups.
+  int32 unreadable_rules = 7;
+  // Since when PMM has been unable to delete old backups for one reason, set once that lasts an hour.
+  optional google.protobuf.Timestamp cleanup_stopped_since = 8;
+}
+
+// PbmConfigureState is how far a cluster's backup settings are applied to its backup agents.
+message PbmConfigureState {
+  // How far the cluster's backup settings are applied.
+  string state = 1;
+  // The configure operation the state comes from, empty when none does.
+  string operation_id = 2;
+  // When PMM last applied the backup settings, unset until it has.
+  optional google.protobuf.Timestamp applied_at = 3;
+  // Why the state is what it is, as a code; empty when there is nothing to say.
+  string reason = 4;
+  // The reason as text, naming the members or hosts it concerns, empty when PMM has no text for it.
+  string detail = 5;
 }
 
 // PbmAgent is one backup agent the cluster read saw, by the member it runs on.
@@ -1323,12 +2035,16 @@ message PbmAgent {
   bool storage_error = 5;
 }
 
-// PbmRunningOp is a backup or restore in progress.
+// PbmRunningOp is an operation that PBM names as running.
 message PbmRunningOp {
   // The operation type the read reported (e.g. "backup" or "restore").
   string type = 1;
   // The operation's reported status.
   string status = 2;
+  // The backup the operation takes, restores or deletes.
+  string name = 3;
+  // Whether the operation gave no sign of life for more than 30 seconds, which does not prove that it ended.
+  bool stalled = 4;
 }
 
 // PbmPitr is point-in-time recovery's state.
@@ -1373,7 +2089,116 @@ message PbmMemberHost {
   optional bool uri_names_database = 10;
   // Whether this member's host facts were seen in the latest scan.
   bool seen = 11;
+  // How the connection file PMM wrote protects the agent's password.
+  optional string connection_form = 12;
 }
+
+// StorageKeyStatus is what can be done with a storage key PMM placed on hosts.
+enum StorageKeyStatus {
+  STORAGE_KEY_STATUS_UNSPECIFIED = 0;
+  STORAGE_KEY_STATUS_KEPT = 1;
+  STORAGE_KEY_STATUS_DO_NOT_REVOKE = 2;
+  STORAGE_KEY_STATUS_REVOKE = 3;
+}
+
+// MemberStorageKeyState is how the storage key on a member compares to the one PMM applied.
+enum MemberStorageKeyState {
+  MEMBER_STORAGE_KEY_STATE_UNSPECIFIED = 0;
+  MEMBER_STORAGE_KEY_STATE_IN_PLACE = 1;
+  MEMBER_STORAGE_KEY_STATE_OTHER_KEY = 2;
+  MEMBER_STORAGE_KEY_STATE_MISSING = 3;
+  MEMBER_STORAGE_KEY_STATE_OVERRIDDEN = 4;
+  MEMBER_STORAGE_KEY_STATE_NOT_KNOWN = 5;
+}
+
+// ListStorageKeysRequest narrows the storage keys to a cluster or a project; unset returns those of all.
+message ListStorageKeysRequest {
+  // The cluster whose hosts have or had the keys; its members are returned too.
+  optional string cluster_id = 1 [(validate.rules).string.uuid = true];
+  // The project the keys were typed for.
+  optional string project_id = 2 [(validate.rules).string.uuid = true];
+  // Only the keys on hosts of clusters that PMM does not manage.
+  bool only_unmanaged = 3;
+}
+
+// ListStorageKeysResponse returns the keys to say something about, never a key's value.
+message ListStorageKeysResponse {
+  // The storage keys a person should know about.
+  repeated StorageKeyNotice notices = 1;
+  // The storage key on each data-bearing member of the asked cluster.
+  repeated MemberStorageKey members = 2;
+  // Whether PBM's configuration in the asked cluster's database holds a storage key, read after PMM applied it last.
+  bool keys_in_pbm_config = 3;
+  // Whether a clean-up can remove what an earlier change of the key left on the members.
+  bool can_clean_up = 4;
+}
+
+// StorageKeyNotice is a storage key that PMM placed on hosts and what is known of it since.
+message StorageKeyNotice {
+  // The id PMM gave the key, which is not a part of it.
+  string key_ref = 1;
+  // Where the key was typed.
+  OmSettingSource scope = 2;
+  // The project the key was typed for, empty for another scope.
+  string project_name = 3;
+  // What can be done with the key.
+  StorageKeyStatus status = 4;
+  // Whether PMM still has the key and may put it on hosts.
+  bool in_use = 5;
+  // The clusters whose hosts may hold the key.
+  repeated StorageKeyCluster clusters = 6;
+  // Who said that the key is replaced at the storage provider, unset while nobody did.
+  optional string answered_by = 7;
+  // When that was said.
+  optional google.protobuf.Timestamp answered_at = 8;
+}
+
+// StorageKeyCluster is a cluster with a storage key on its hosts.
+message StorageKeyCluster {
+  // The cluster's id.
+  string cluster_id = 1;
+  // The cluster's name.
+  string name = 2;
+  // Whether PMM manages the cluster.
+  bool managed = 3;
+  // The hosts concerned.
+  repeated StorageKeyHost hosts = 4;
+  // Who chose to keep the key on the hosts when the cluster was released, unset when nobody did.
+  optional string kept_by = 5;
+  // When the cluster was released with its key kept.
+  optional google.protobuf.Timestamp kept_at = 6;
+}
+
+// StorageKeyHost is a host with a storage key.
+message StorageKeyHost {
+  // The host's name.
+  string host = 1;
+  // Since when PMM has not read the host, unset while its reads are recent or when it has no time.
+  optional google.protobuf.Timestamp not_known_since = 2;
+}
+
+// MemberStorageKey is the storage key on one member.
+message MemberStorageKey {
+  // The member's id.
+  string member_id = 1;
+  // The host the member runs on.
+  string host = 2;
+  // How its key compares to the one PMM applied.
+  MemberStorageKeyState state = 3;
+  // Whether the host also has a key that was replaced.
+  bool replaced_key_left = 4;
+  // Whether PMM's key is used instead of the host's own key file.
+  bool host_key_file_ignored = 5;
+}
+
+// ConfirmStorageKeyReplacedRequest says that a storage key is replaced at the storage provider.
+message ConfirmStorageKeyReplacedRequest {
+  // The id PMM gave the key.
+  string key_ref = 1 [(validate.rules).string.uuid = true];
+}
+
+// ConfirmStorageKeyReplacedResponse acknowledges the answer.
+message ConfirmStorageKeyReplacedResponse {}
 
 // ListClusterPbmSummariesRequest is the request for ListClusterPbmSummaries.
 message ListClusterPbmSummariesRequest {
@@ -1573,7 +2398,7 @@ enum OmSettingSource {
 message OmSetting {
   // The setting key.
   string key = 1;
-  // The effective value; omitted for a secret key.
+  // The effective value.
   google.protobuf.Value value = 2;
   // Where the effective value came from.
   OmSettingSource source = 3;
@@ -1585,6 +2410,10 @@ message OmSetting {
   bool is_set = 6;
   // The setting's documentation, where it has any.
   optional string description = 7;
+  // Whether the value is returned only by GetAdminSettings; GetSettings omits it.
+  bool admin_only = 8;
+  // Whether the setting changes only through its operation, never through UpdateSettings or DeleteSettingOverride.
+  bool converges_onto_hosts = 9;
 }
 
 // GetSettingsRequest is the request for GetSettings.
@@ -1597,6 +2426,19 @@ message GetSettingsRequest {
 
 // GetSettingsResponse returns the settings resolved for a scope.
 message GetSettingsResponse {
+  repeated OmSetting settings = 1;
+}
+
+// GetAdminSettingsRequest is the request for GetAdminSettings.
+message GetAdminSettingsRequest {
+  // Unset selects the global scope; set selects a cluster's effective settings.
+  optional string cluster_id = 1;
+  // Set to resolve a project's effective settings; at most one of cluster_id and project_id.
+  optional string project_id = 2;
+}
+
+// GetAdminSettingsResponse returns the settings resolved for a scope, admin-only values included.
+message GetAdminSettingsResponse {
   repeated OmSetting settings = 1;
 }
 
@@ -1630,6 +2472,374 @@ message DeleteSettingOverrideResponse {
   // Whether an override was removed; false when none was in effect.
   bool removed = 1;
 }
+
+// BackupStorageType is the kind of store a scope's backups go to.
+enum BackupStorageType {
+  BACKUP_STORAGE_TYPE_UNSPECIFIED = 0;
+  BACKUP_STORAGE_TYPE_S3 = 1;
+  BACKUP_STORAGE_TYPE_S3_COMPATIBLE = 2;
+  BACKUP_STORAGE_TYPE_FILESYSTEM = 3;
+}
+
+// BackupCredentialSource is where the backup agents get their storage keys.
+enum BackupCredentialSource {
+  BACKUP_CREDENTIAL_SOURCE_UNSPECIFIED = 0;
+  BACKUP_CREDENTIAL_SOURCE_HOST = 1;
+  BACKUP_CREDENTIAL_SOURCE_PMM = 2;
+}
+
+// BackupStorageS3 locates an S3 or S3-compatible bucket.
+message BackupStorageS3 {
+  // The S3-compatible store's http or https URL; empty for Amazon S3.
+  string endpoint = 1 [(extensions.v1.sensitive) = REDACT_TYPE_FULL];
+  // The bucket's region; required for Amazon S3.
+  string region = 2;
+  // The bucket name.
+  string bucket = 3;
+}
+
+// BackupStorageFilesystem is a directory every member mounts.
+message BackupStorageFilesystem {
+  // The directory's absolute path.
+  string path = 1;
+}
+
+// BackupStorage is a scope's backup storage.
+message BackupStorage {
+  // The kind of store.
+  BackupStorageType type = 1 [(validate.rules).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // The bucket, for S3 and S3-compatible storage.
+  BackupStorageS3 s3 = 2;
+  // The directory, for filesystem storage.
+  BackupStorageFilesystem filesystem = 3;
+  // The path under the bucket or directory, with variables such as {cluster_id}; empty means {project_id}/{cluster_id}.
+  string path_template = 4;
+  // Where the backup agents get their storage keys.
+  BackupCredentialSource credential_source = 5 [(validate.rules).enum.defined_only = true];
+}
+
+// BackupStorageCredentials are typed storage keys; they are write-only and never returned.
+message BackupStorageCredentials {
+  // The access key ID.
+  string access_key_id = 1 [
+    (extensions.v1.sensitive) = REDACT_TYPE_FULL,
+    (validate.rules).string = {
+      min_len: 1
+      max_len: 128
+    }
+  ];
+  // The secret access key.
+  string secret_access_key = 2 [
+    (extensions.v1.sensitive) = REDACT_TYPE_FULL,
+    (validate.rules).string = {
+      min_len: 1
+      max_len: 256
+    }
+  ];
+}
+
+// UpdateBackupStorageRequest is the request for UpdateBackupStorage.
+message UpdateBackupStorageRequest {
+  // Set to change a cluster's storage.
+  optional string cluster_id = 1;
+  // Set to change a project's storage; at most one of cluster_id and project_id.
+  optional string project_id = 2;
+  // This scope's storage.
+  BackupStorage storage = 3;
+  // Remove this scope's storage and its keys, so the scope inherits both.
+  bool inherit_storage = 4;
+  // This scope's new keys.
+  BackupStorageCredentials credentials = 5;
+  // Remove this scope's keys.
+  bool clear_credentials = 6;
+}
+
+// UpdateBackupStorageResponse returns the scope's backup storage settings as they now stand.
+message UpdateBackupStorageResponse {
+  // backup.storage and backup.storage.credentials as they now resolve for the scope, as GetAdminSettings returns them.
+  repeated OmSetting settings = 1;
+  // The configure operation a cluster's change became, which writes and applies it once confirmed.
+  optional string operation_id = 2;
+}
+
+// GetBackupConfigurePlanRequest asks for the change a configure operation applies.
+message GetBackupConfigurePlanRequest {
+  // The configure operation.
+  string operation_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// BackupConfigureChange is one backup agent configuration key a configure operation changes.
+message BackupConfigureChange {
+  // The configuration key, dotted, such as storage.s3.bucket.
+  string path = 1;
+  // The value PMM applied before, as JSON text; empty when not set or not known.
+  string old_value = 2 [(extensions.v1.sensitive) = REDACT_TYPE_FULL];
+  // The value the change applies, as JSON text; empty when the change removes the key.
+  string new_value = 3 [(extensions.v1.sensitive) = REDACT_TYPE_FULL];
+  // How a storage key changes, never its value.
+  string secret_state = 4;
+}
+
+// GetBackupConfigurePlanResponse is the change a configure operation applies, computed when it is read.
+message GetBackupConfigurePlanResponse {
+  // The configure operation.
+  string operation_id = 1;
+  // The cluster the operation configures.
+  string cluster_id = 2;
+  // Whether PMM applied backup settings to this cluster before.
+  bool configured_before = 3;
+  // Each configuration key that changes, and each storage key.
+  repeated BackupConfigureChange changes = 4;
+  // What applying the change does, one sentence each.
+  repeated string impact = 5;
+  // The backup agent release the configuration is built for.
+  string pbm_version = 6;
+  // Whether the backup settings changed after the change was proposed, so confirming it is refused.
+  bool stale = 7;
+  // Whether PMM does not know which configuration the backup agent has.
+  bool current_unknown = 8;
+}
+
+// BackupPolicyRule says when a policy backs up its clusters and which of those backups are kept.
+message BackupPolicyRule {
+  // The rule's id, which stays the same when the rule changes.
+  string rule_id = 1;
+  // The rule's name.
+  string name = 2;
+  // Whether the rule takes backups.
+  bool enabled = 3;
+  // When the rule is due: minute, hour, day of month, month and day of week.
+  string cron = 4;
+  // The IANA time zone cron is read in.
+  string time_zone = 5;
+  // The kind of backup, such as "logical".
+  string type = 6;
+  // How many of the rule's newest good backups are kept; unset when the rule keeps by age.
+  optional int32 keep_last = 7;
+  // For how many days the rule's backups are kept; unset when the rule keeps by number.
+  optional int32 keep_days = 8;
+  // How many minutes after its due time a backup may still start.
+  int32 start_limit_minutes = 9;
+  // When the rule is due next; unset while the rule or its policy is off, or its time zone is unknown.
+  optional google.protobuf.Timestamp next_due_at = 10;
+}
+
+// BackupPolicyCluster is a managed cluster that a policy applies to.
+message BackupPolicyCluster {
+  // The cluster's id.
+  string cluster_id = 1;
+  // The cluster's name.
+  string name = 2;
+  // The scope that sets the policy for the cluster.
+  OmSettingSource source = 3;
+}
+
+// BackupPolicy is a named set of backup rules that clusters take through the backup.policy setting.
+message BackupPolicy {
+  // The policy's id, which backup.policy names.
+  string policy_id = 1;
+  // The policy's name.
+  string name = 2;
+  // What the policy is for.
+  string description = 3;
+  // Whether the policy's rules take backups.
+  bool enabled = 4;
+  // The number of the policy's last change, which an update sends back.
+  int64 version = 5;
+  // The policy's rules.
+  repeated BackupPolicyRule rules = 6;
+  // The managed clusters the policy applies to.
+  repeated BackupPolicyCluster clusters = 7;
+}
+
+// BackupPolicyRuleInput is one rule of a policy as a create or an update sends it.
+message BackupPolicyRuleInput {
+  // The rule to keep and change; empty for a new rule.
+  string rule_id = 1;
+  // The rule's name; no other rule of the policy has it.
+  string name = 2 [(validate.rules).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  // Whether the rule takes backups; unset leaves it as it is, and a new rule on.
+  optional bool enabled = 3;
+  // When the rule is due: minute, hour, day of month, month and day of week; at most once an hour.
+  string cron = 4 [(validate.rules).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  // The IANA time zone cron is read in, such as Europe/Warsaw.
+  string time_zone = 5 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // The kind of backup; empty or "logical".
+  string type = 6 [(validate.rules).string = {
+    in: [
+      "",
+      "logical"
+    ]
+  }];
+  // Keep this many of the rule's newest good backups; set this or keep_days.
+  optional int32 keep_last = 7 [(validate.rules).int32 = {
+    gte: 1
+    lte: 1000
+  }];
+  // Keep the rule's backups for this many days; set this or keep_last.
+  optional int32 keep_days = 8 [(validate.rules).int32 = {
+    gte: 1
+    lte: 3650
+  }];
+  // How many minutes after its due time a backup may still start; unset leaves it as it is, and a new rule at 240.
+  optional int32 start_limit_minutes = 9 [(validate.rules).int32 = {
+    gte: 15
+    lte: 1440
+  }];
+}
+
+// BackupPolicyScope is what one scope itself sets as backup.policy: the global one, a project or a managed cluster.
+message BackupPolicyScope {
+  // The project, or the cluster's project; empty for the global scope.
+  string project_id = 1;
+  // The cluster; empty for a project and the global scope.
+  string cluster_id = 2;
+  // The project's or cluster's name.
+  string name = 3;
+  // The scope's own backup.policy value, empty when it inherits.
+  string policy = 4;
+}
+
+// BackupPolicyScopeChange makes one scope use a policy or inherit again; with neither id it is the global scope.
+message BackupPolicyScopeChange {
+  // A live project.
+  optional string project_id = 1;
+  // A managed cluster.
+  optional string cluster_id = 2;
+  // True to use the policy, false to remove what the scope sets.
+  bool use = 3;
+  // The scope's policy as ListBackupPolicies returned it.
+  string previous = 4 [(validate.rules).string.max_len = 100];
+}
+
+// ListBackupPoliciesRequest is the request for ListBackupPolicies.
+message ListBackupPoliciesRequest {}
+
+// ListBackupPoliciesResponse returns the backup policies.
+message ListBackupPoliciesResponse {
+  repeated BackupPolicy policies = 1;
+  // What the global scope, each project and each managed cluster set.
+  repeated BackupPolicyScope scopes = 2;
+}
+
+// GetBackupPolicyRequest is the request for GetBackupPolicy.
+message GetBackupPolicyRequest {
+  string policy_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// GetBackupPolicyResponse returns one backup policy.
+message GetBackupPolicyResponse {
+  BackupPolicy policy = 1;
+}
+
+// CreateBackupPolicyRequest is the request for CreateBackupPolicy.
+message CreateBackupPolicyRequest {
+  // The policy's name; no other policy has it.
+  string name = 1 [(validate.rules).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  // What the policy is for.
+  string description = 2 [(validate.rules).string.max_len = 1000];
+  // Whether the policy's rules take backups; unset means on.
+  optional bool enabled = 3;
+  // The policy's rules.
+  repeated BackupPolicyRuleInput rules = 4 [(validate.rules).repeated = {
+    min_items: 1
+    max_items: 20
+  }];
+  // The scopes that use the policy from now on; empty for none.
+  repeated BackupPolicyScopeChange scopes = 5 [(validate.rules).repeated.max_items = 5000];
+}
+
+// CreateBackupPolicyResponse returns the created policy.
+message CreateBackupPolicyResponse {
+  BackupPolicy policy = 1;
+}
+
+// UpdateBackupPolicyRequest is the request for UpdateBackupPolicy.
+message UpdateBackupPolicyRequest {
+  string policy_id = 1 [(validate.rules).string.min_len = 1];
+  // The version the change is based on; an older one than the policy has is refused.
+  int64 version = 2 [(validate.rules).int64.gte = 1];
+  // The new name; unset leaves it as it is.
+  optional string name = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  // The new description; unset leaves it as it is.
+  optional string description = 4 [(validate.rules).string.max_len = 1000];
+  // Whether the policy's rules take backups; unset leaves it as it is.
+  optional bool enabled = 5;
+  // All rules the policy has from now on; a rule that is left out is removed.
+  repeated BackupPolicyRuleInput rules = 6 [(validate.rules).repeated = {
+    min_items: 1
+    max_items: 20
+  }];
+  // The digest of the backups the change may delete, as its preview returns it; unset is none.
+  string confirmed_digest = 7;
+  // The scopes that begin or stop using the policy; the others stay as they are.
+  repeated BackupPolicyScopeChange scopes = 8 [(validate.rules).repeated.max_items = 5000];
+}
+
+// UpdateBackupPolicyResponse returns the policy as it now stands.
+message UpdateBackupPolicyResponse {
+  BackupPolicy policy = 1;
+}
+
+// PreviewBackupPolicyUpdateRequest asks what a change to a backup policy would delete, now or after the next good backup.
+message PreviewBackupPolicyUpdateRequest {
+  // The change, as UpdateBackupPolicy would get it.
+  UpdateBackupPolicyRequest update = 1 [(validate.rules).message.required = true];
+}
+
+// BackupPolicyDeletions is how many backups of a cluster a change to a backup policy deletes, now or after the next good one.
+message BackupPolicyDeletions {
+  // The managed cluster.
+  string cluster_id = 1;
+  // The cluster's name.
+  string cluster_name = 2;
+  // How many of its backups go, now or after the next good one.
+  int32 backups = 3;
+  // When the oldest of them began.
+  google.protobuf.Timestamp oldest_at = 4;
+  // When the newest of them began.
+  google.protobuf.Timestamp newest_at = 5;
+  // How many of them go now; the others go after the next good one.
+  int32 backups_now = 6;
+  // How many of backups_now stay for up to an hour, as they were just checked for a restore.
+  int32 backups_checked = 7;
+}
+
+// PreviewBackupPolicyUpdateResponse is what a change to a backup policy would delete, now or after the next good backup.
+message PreviewBackupPolicyUpdateResponse {
+  // The clusters that lose backups.
+  repeated BackupPolicyDeletions clusters = 1;
+  // How many backups they lose together.
+  int32 total_backups = 2;
+  // The digest of these backups that UpdateBackupPolicy takes as confirmed_digest, empty when there are none.
+  string digest = 3;
+}
+
+// DeleteBackupPolicyRequest is the request for DeleteBackupPolicy.
+message DeleteBackupPolicyRequest {
+  string policy_id = 1 [(validate.rules).string.min_len = 1];
+}
+
+// DeleteBackupPolicyResponse acknowledges the deletion.
+message DeleteBackupPolicyResponse {}
 
 // OmProject is a configuration-grouping project for managed clusters.
 message OmProject {
@@ -1745,6 +2955,16 @@ message Operation {
   // The om_bootstrap run an install operation created to carry out the install, once it
   // has one; unset while an install is still checking, and for kinds that run no bootstrap.
   optional string bootstrap_run_id = 20;
+  // Why a backup-agent operation did not succeed.
+  optional string error_detail = 21;
+  // The host of the member the failed step ran on.
+  optional string error_member_host = 22;
+  // The code of why a backup-agent operation did not succeed.
+  optional string failure_reason = 23;
+  // The operation that replaced this abandoned one; unset otherwise.
+  optional string superseded_by = 24;
+  // The hosts an unfinished backup-agent operation waits for and what to do about them; only GetOperation sets it.
+  optional string waiting_detail = 25;
 }
 
 // ResidualHostStatus is a host's cleanup outcome after a destructive operation is abandoned.
@@ -1828,6 +3048,8 @@ message ConfirmOperationRequest {
   // The server-validated confirm phrase, for a kind that seals one on the operation; a
   // kind that seals none ignores it.
   optional string confirm_phrase = 3;
+  // Whether the cluster's scheduled backups go on when the confirmed restore succeeds; refused for any other kind.
+  optional bool resume_backup_schedules = 4;
 }
 
 // ConfirmOperationResponse returns the operation as it now stands.
@@ -1873,12 +3095,18 @@ message AbandonOperationRequest {
   // The server-validated confirm phrase, for a kind that seals one on the operation; a
   // kind that seals none ignores it.
   optional string confirm_phrase = 3;
+  // Whether to lift an abandoned restore's write block; unset lifts it only when the cluster's data surely did not change.
+  optional bool allow_writes = 4;
 }
 
 // AbandonOperationResponse returns the operation as it now stands.
 message AbandonOperationResponse {
   // The operation.
   Operation operation = 1;
+  // The operation that lifts the write block of an abandoned restore, empty when none does.
+  string allow_writes_operation_id = 2;
+  // Whether PMM's write block stays on the cluster until somebody allows writes.
+  bool write_block_kept = 3;
 }
 
 // OmService provides the Operations for MongoDB topology and health API.
@@ -2129,7 +3357,16 @@ service OmService {
     option (google.api.http) = {get: "/v1/om/settings"};
     option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
       summary: "Get Operations settings"
-      description: "Returns every Operations policy setting resolved for a scope: a cluster override, else the global value, else the registry default. A secret setting reports only whether it is set."
+      description: "Returns every Operations policy setting resolved for a scope; a secret setting reports only whether it is set, and an admin-only setting omits its value."
+    };
+  }
+
+  // GetAdminSettings returns the Operations policy settings resolved for a scope, admin-only values included.
+  rpc GetAdminSettings(GetAdminSettingsRequest) returns (GetAdminSettingsResponse) {
+    option (google.api.http) = {get: "/v1/om/adminSettings"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get Operations settings as an admin"
+      description: "Returns every Operations policy setting resolved for a scope with admin-only values included, to admins only; a secret setting reports only whether it is set."
     };
   }
 
@@ -2141,7 +3378,28 @@ service OmService {
     };
     option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
       summary: "Change Operations settings"
-      description: "Applies a batch of settings changes atomically for a scope: one invalid field rejects the whole batch and writes nothing."
+      description: "Applies a batch of settings changes atomically for a scope; one invalid field, secret setting or operation-managed setting rejects the whole batch."
+    };
+  }
+
+  // UpdateBackupStorage changes a scope's backup storage and its typed keys, for a cluster through a configure operation.
+  rpc UpdateBackupStorage(UpdateBackupStorageRequest) returns (UpdateBackupStorageResponse) {
+    option (google.api.http) = {
+      put: "/v1/om/settings/backupStorage"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Change the backup storage"
+      description: "Changes a scope's backup storage; a cluster's change waits for confirmation."
+    };
+  }
+
+  // GetBackupConfigurePlan returns the change a configure operation applies.
+  rpc GetBackupConfigurePlan(GetBackupConfigurePlanRequest) returns (GetBackupConfigurePlanResponse) {
+    option (google.api.http) = {get: "/v1/om/backupConfigurePlans/{operation_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get a backup configuration change"
+      description: "Returns, to admins only, each backup agent configuration key a configure operation changes and whether its settings changed since."
     };
   }
 
@@ -2151,6 +3409,69 @@ service OmService {
     option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
       summary: "Revert an Operations setting"
       description: "Removes a scope's override for one setting. Idempotent: removing an absent override changes nothing."
+    };
+  }
+
+  // ListBackupPolicies returns the backup policies.
+  rpc ListBackupPolicies(ListBackupPoliciesRequest) returns (ListBackupPoliciesResponse) {
+    option (google.api.http) = {get: "/v1/om/backupPolicies"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "List backup policies"
+      description: "Returns every backup policy with its rules and clusters, and what each project and managed cluster sets itself."
+    };
+  }
+
+  // GetBackupPolicy returns one backup policy.
+  rpc GetBackupPolicy(GetBackupPolicyRequest) returns (GetBackupPolicyResponse) {
+    option (google.api.http) = {get: "/v1/om/backupPolicies/{policy_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get a backup policy"
+      description: "Returns one backup policy with its rules, when each is due next, and the managed clusters it applies to."
+    };
+  }
+
+  // CreateBackupPolicy creates a backup policy.
+  rpc CreateBackupPolicy(CreateBackupPolicyRequest) returns (CreateBackupPolicyResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/backupPolicies"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Create a backup policy"
+      description: "Creates a named set of backup rules and makes the given scopes use it."
+    };
+  }
+
+  // UpdateBackupPolicy changes a backup policy and its rules.
+  rpc UpdateBackupPolicy(UpdateBackupPolicyRequest) returns (UpdateBackupPolicyResponse) {
+    option (google.api.http) = {
+      put: "/v1/om/backupPolicies/{policy_id}"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Change a backup policy"
+      description: "Changes a backup policy and the scopes that use it, refusing to delete other backups than confirmed."
+    };
+  }
+
+  // PreviewBackupPolicyUpdate returns how many backups a change would delete, now or after the next good one, and changes nothing.
+  rpc PreviewBackupPolicyUpdate(PreviewBackupPolicyUpdateRequest) returns (PreviewBackupPolicyUpdateResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/backupPolicies/{update.policy_id}:previewUpdate"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Preview a change to a backup policy"
+      description: "Returns how many backups of which clusters a change to a backup policy would delete, now or after the next good one."
+    };
+  }
+
+  // DeleteBackupPolicy deletes a backup policy nothing uses.
+  rpc DeleteBackupPolicy(DeleteBackupPolicyRequest) returns (DeleteBackupPolicyResponse) {
+    option (google.api.http) = {delete: "/v1/om/backupPolicies/{policy_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Delete a backup policy"
+      description: "Deletes a backup policy that no backup.policy setting names and keeps its backups."
     };
   }
 
@@ -2355,7 +3676,46 @@ service OmService {
     };
     option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
       summary: "Release a managed cluster"
-      description: "Records a checking release operation that stops PMM managing a cluster and hands it back to monitored, undoing what PMM created to manage it: it drops PMM's automation user and deletes its stored secrets. It changes no data and restarts no member; the cluster keeps running. Returns as soon as the operation is recorded; the operator confirms it before anything is removed. Poll GetOperation for progress."
+      description: "Hands a managed cluster back to monitored once confirmed, and removes the storage key PMM placed on its members unless keep_storage_key is set."
+    };
+  }
+
+  // GetReleasePlan returns what a person decides before a cluster is released.
+  rpc GetReleasePlan(GetReleasePlanRequest) returns (GetReleasePlanResponse) {
+    option (google.api.http) = {get: "/v1/om/releasePlans/{cluster_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get what a release has to decide"
+      description: "Returns, to admins only, which members of a managed cluster hold a backup storage key that PMM placed there, and the cluster's open release, if any."
+    };
+  }
+
+  // GetReleaseReport returns what a release does with the backup storage key.
+  rpc GetReleaseReport(GetReleaseReportRequest) returns (GetReleaseReportResponse) {
+    option (google.api.http) = {get: "/v1/om/releaseReports/{operation_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get a release's report"
+      description: "Returns, to admins only, whether a release removes or keeps the storage key on the members, and which members PMM could not clean up."
+    };
+  }
+
+  // ListStorageKeys returns where the storage keys are that PMM placed on hosts.
+  rpc ListStorageKeys(ListStorageKeysRequest) returns (ListStorageKeysResponse) {
+    option (google.api.http) = {get: "/v1/om/storageKeys"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "List the storage keys on hosts"
+      description: "Returns, to admins only, which hosts still hold a replaced backup storage key and whether it can be revoked, never the key."
+    };
+  }
+
+  // ConfirmStorageKeyReplaced records that a storage key is replaced at the storage provider.
+  rpc ConfirmStorageKeyReplaced(ConfirmStorageKeyReplacedRequest) returns (ConfirmStorageKeyReplacedResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/storageKeys/{key_ref}:confirmReplaced"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Confirm that a storage key is replaced"
+      description: "Records that a key PMM no longer has is replaced at the storage provider; PMM still knows the hosts that may hold it."
     };
   }
 
@@ -2368,6 +3728,189 @@ service OmService {
     option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
       summary: "Fix a managed cluster's agent elevation"
       description: "Records a checking fix-elevation operation that verifies each target member's pmm-agent can become root and blocks with the elevation reason when one cannot."
+    };
+  }
+
+  // InstallPbm installs Percona Backup for MongoDB on a managed replica set's data-bearing members.
+  rpc InstallPbm(InstallPbmRequest) returns (InstallPbmResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}:installPbm"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Install Percona Backup for MongoDB"
+      description: "Records a checking operation that installs and starts the backup agent on each data-bearing member, or returns the open one."
+    };
+  }
+
+  // UninstallPbm removes the Percona Backup for MongoDB that PMM installed on a managed cluster.
+  rpc UninstallPbm(UninstallPbmRequest) returns (UninstallPbmResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}:uninstallPbm"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Uninstall Percona Backup for MongoDB"
+      description: "Records a checking operation that, once confirmed, removes the backup agent, its user and all keys in PBM's records, or returns the open one."
+    };
+  }
+
+  // ConfigurePbm applies a managed cluster's backup settings to the Percona Backup for MongoDB that PMM installed.
+  rpc ConfigurePbm(ConfigurePbmRequest) returns (ConfigurePbmResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}:configurePbm"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Configure Percona Backup for MongoDB"
+      description: "Records a checking operation that, once confirmed, applies the cluster's backup settings to its backup agents, or returns the open one."
+    };
+  }
+
+  // RunBackup takes a logical backup of a managed cluster with Percona Backup for MongoDB.
+  rpc RunBackup(RunBackupRequest) returns (RunBackupResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}:runBackup"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Back up a managed cluster"
+      description: "Records a checking operation that takes a logical backup of the cluster with its backup agents, or returns the open one."
+    };
+  }
+
+  // ListBackups returns the backups PMM knows of a managed cluster, newest first.
+  rpc ListBackups(ListBackupsRequest) returns (ListBackupsResponse) {
+    option (google.api.http) = {get: "/v1/om/clusters/{cluster_id}/backups"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "List a cluster's backups"
+      description: "Returns the backups PMM took of the cluster and the ones it found in its storage, without the storage location."
+    };
+  }
+
+  // GetBackupSchedule returns the backup policy that applies to a managed cluster and when its rules are due.
+  rpc GetBackupSchedule(GetBackupScheduleRequest) returns (GetBackupScheduleResponse) {
+    option (google.api.http) = {get: "/v1/om/clusters/{cluster_id}/backupSchedule"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get a cluster's backup schedule"
+      description: "Returns the backup policy that applies to the cluster, whether its rules take backups there, and when each is due next."
+    };
+  }
+
+  // ConfirmBackupDeletions lets a cluster's backup policy delete the backups that wait for it.
+  rpc ConfirmBackupDeletions(ConfirmBackupDeletionsRequest) returns (ConfirmBackupDeletionsResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}/backupSchedule:confirmDeletions"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Confirm the deletion of old backups"
+      description: "Lets the backup policy delete the backups it did not keep when it began to apply to the cluster."
+    };
+  }
+
+  // ResumeBackupSchedules lets the scheduled backups of a cluster go on that a restore put on hold.
+  rpc ResumeBackupSchedules(ResumeBackupSchedulesRequest) returns (ResumeBackupSchedulesResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}/backupSchedule:resume"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Resume a cluster's scheduled backups"
+      description: "Ends the hold that a restore put on the cluster's scheduled backups, which start again with their next due time."
+    };
+  }
+
+  // ListScheduledBackups returns when the backup rules of a managed cluster were due and what became of each time.
+  rpc ListScheduledBackups(ListScheduledBackupsRequest) returns (ListScheduledBackupsResponse) {
+    option (google.api.http) = {get: "/v1/om/clusters/{cluster_id}/scheduledBackups"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "List a cluster's scheduled backups"
+      description: "Returns when the backup rules of the cluster were due, whether each backup started, and why one did not."
+    };
+  }
+
+  // DeleteBackup deletes a backup from its cluster's storage with Percona Backup for MongoDB.
+  rpc DeleteBackup(DeleteBackupRequest) returns (DeleteBackupResponse) {
+    option (google.api.http) = {delete: "/v1/om/backups/{backup_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Delete a backup"
+      description: "Records a checking operation that deletes the backup from the storage for good, or returns the open one."
+    };
+  }
+
+  // GetBackupRisks returns the collections that were renamed or dropped while a backup ran.
+  rpc GetBackupRisks(GetBackupRisksRequest) returns (GetBackupRisksResponse) {
+    option (google.api.http) = {get: "/v1/om/backupRisks/{backup_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get a backup's risks"
+      description: "Returns, to admins only, the collections of which the backup may lack data and those that can stop its restore."
+    };
+  }
+
+  // CheckRestore checks what a restore of a backup to its cluster would change, and changes nothing.
+  rpc CheckRestore(CheckRestoreRequest) returns (CheckRestoreResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/backups/{backup_id}:checkRestore"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Check a restore"
+      description: "Records an operation that compares the backup with its cluster and changes nothing, or returns the open one."
+    };
+  }
+
+  // GetRestoreCheck returns the report of a restore check.
+  rpc GetRestoreCheck(GetRestoreCheckRequest) returns (GetRestoreCheckResponse) {
+    option (google.api.http) = {get: "/v1/om/restoreChecks/{operation_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get a restore check"
+      description: "Returns, to admins only, what blocks a restore of the backup and how the cluster differs from the backup."
+    };
+  }
+
+  // RunRestore replaces a cluster's data with a backup's, once confirmed.
+  rpc RunRestore(RunRestoreRequest) returns (RunRestoreResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/backups/{backup_id}:restore"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Restore a backup"
+      description: "Records an operation that, once confirmed, drops the cluster's databases and restores the backup."
+    };
+  }
+
+  // GetRestore returns one restore.
+  rpc GetRestore(GetRestoreRequest) returns (GetRestoreResponse) {
+    option (google.api.http) = {get: "/v1/om/restores/{operation_id}"};
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get a restore"
+      description: "Returns, to admins only, what a restore drops, how it stands and how the cluster differs from the backup after it."
+    };
+  }
+
+  // AllowWrites lifts the write block PMM left on a cluster after a restore.
+  rpc AllowWrites(AllowWritesRequest) returns (AllowWritesResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}:allowWrites"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Allow writes after a restore"
+      description: "Records an operation that, once confirmed, lifts PMM's own write block, or returns the open one."
+    };
+  }
+
+  // MarkClusterRepaired allows backups again on a partly restored cluster that was repaired in another way.
+  rpc MarkClusterRepaired(MarkClusterRepairedRequest) returns (MarkClusterRepairedResponse) {
+    option (google.api.http) = {
+      post: "/v1/om/clusters/{cluster_id}:markRepaired"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Mark a cluster as repaired"
+      description: "Records that an admin repaired the data of a partly restored cluster in another way, and allows its backups again."
     };
   }
 }

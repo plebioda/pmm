@@ -90,7 +90,7 @@ const REPORTS_ITS_OWN_WAY: Record<string, string> = {
   'plugins/om/src/components/ImportDialog.tsx':
     'in-dialog OmError rendering the trigger, confirm, resume and abandon mutation errors',
   'plugins/om/src/components/ReleaseDialog.tsx':
-    'in-dialog OmError rendering the trigger, confirm, resume and abandon mutation errors',
+    'in-dialog OmError rendering the trigger, confirm, cancel, resume and abandon mutation errors',
   'plugins/om/src/components/FixElevationDialog.tsx':
     'in-dialog OmError rendering the trigger, resume and abandon mutation errors',
   'plugins/om/src/components/ConfigForm.tsx':
@@ -103,13 +103,48 @@ const REPORTS_ITS_OWN_WAY: Record<string, string> = {
     'inline Alert on the Review step rendering the trigger mutation error',
   'plugins/om/src/components/RunProgress.tsx':
     'in-dialog Alert rendering the abort mutation error, above the button that fired it',
+  'plugins/om/src/components/StorageKeyNotices.tsx':
+    'notice-level OmError reading the confirm-replaced mutation error',
   'plugins/om/src/components/UninstallDialog.tsx':
     'in-dialog OmError rendering the trigger and confirm mutation errors',
+  'plugins/om/src/components/InstallPbmDialog.tsx':
+    'in-dialog OmError rendering the trigger mutation error and the refusal useOperationActions keeps',
+  'plugins/om/src/components/UninstallPbmDialog.tsx':
+    'in-dialog OmError rendering the trigger mutation error and the refusal useOperationActions keeps',
+  'plugins/om/src/components/BackupSettingsDialog.tsx':
+    'in-dialog OmError rendering the settings and storage mutation errors',
+  'plugins/om/src/components/ConfigurePbmDialog.tsx':
+    'in-dialog OmError rendering the trigger mutation error and the refusal useOperationActions keeps',
+  'plugins/om/src/operationActions.ts':
+    'returns the refused cancel, confirm, resume or abandon, which BackupOperation.tsx and the Install, Uninstall and ConfigurePbmDialog render as an in-dialog OmError',
+  'plugins/om/src/components/RunBackupDialog.tsx':
+    'in-dialog OmError rendering the trigger mutation error; BackupOperation.tsx renders the rest',
+  'plugins/om/src/components/DeleteBackupDialog.tsx':
+    'in-dialog OmError rendering the trigger mutation error; BackupOperation.tsx renders the rest',
+  'plugins/om/src/components/BackupOperation.tsx':
+    'in-dialog OmError rendering the refusal useOperationActions keeps',
+  'plugins/om/src/components/AllowWritesDialog.tsx':
+    'in-dialog OmError rendering the trigger and cancel mutation errors and the refusal useOperationActions keeps',
+  'plugins/om/src/components/MarkRepairedDialog.tsx':
+    'in-dialog OmError rendering the mutation error',
+  'plugins/om/src/components/RestoreDialog.tsx':
+    'in-dialog OmError rendering the check and restore mutation errors; the refusal of a later action too',
+  'plugins/om/src/restoreHooks.ts':
+    'returns the refused confirm, cancel, resume or abandon, which RestoreDialog.tsx renders as an in-dialog OmError',
+  'plugins/om/src/BackupPoliciesPage.tsx':
+    'in-dialog OmError rendering the delete mutation error; BackupPolicyDialog.tsx renders the save',
+  'plugins/om/src/components/BackupPolicyDialog.tsx':
+    'in-dialog OmError above the buttons rendering the preview and save mutation errors',
+  'plugins/om/src/components/BackupScheduleDialog.tsx':
+    'in-dialog OmError rendering the settings mutation error and, once the confirmation closes, the refused deletion',
+  'plugins/om/src/components/BackupScheduleHold.tsx':
+    'OmError below the hold rendering the resume mutation error, in BackupScheduleDialog.tsx and RestoreDialog.tsx',
   'plugins/om/src/ProjectsPage.tsx':
     'inline OmError rendering the create, rename and delete mutation errors',
 };
 
-const MUTATION_CALL = /\.(mutate|mutateAsync)\s*\(/;
+// `useOperationActions` sends its callers' mutations, so a caller must show the refusal it returns.
+const MUTATION_CALL = /\.(mutate|mutateAsync)\s*\(|\buseOperationActions\s*\(/;
 
 function sourceFiles(dir: string, acc: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {

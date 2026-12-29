@@ -562,6 +562,32 @@ type ListClusterPbmSummariesOKBodySummariesItems0 struct {
 	// Each data-bearing member's backup-agent host facts, so a missing agent shows even when the read ran elsewhere.
 	Members []*ListClusterPbmSummariesOKBodySummariesItems0MembersItems0 `json:"members"`
 
+	// Whether PMM has backup-agent items on this cluster.
+	InstalledByOperations bool `json:"installed_by_operations,omitempty"`
+
+	// The cluster's backup owner, empty when none is recorded.
+	BackupOwner string `json:"backup_owner,omitempty"`
+
+	// Since when a restore left the cluster only partly restored, or may have, unset when none did; backups are refused meanwhile.
+	// Format: date-time
+	PartlyRestoredSince *strfmt.DateTime `json:"partly_restored_since,omitempty"`
+
+	// Since when PMM's write block is on after a restore, unset when it is off.
+	// Format: date-time
+	WritesBlockedSince *strfmt.DateTime `json:"writes_blocked_since,omitempty"`
+
+	// What to type to mark a partly restored cluster as repaired; unset for any other cluster.
+	MarkRepairedPhrase *string `json:"mark_repaired_phrase,omitempty"`
+
+	// Whether PMM did not see that restore delete data, so that the cluster may still be whole.
+	PartlyRestoredUncertain bool `json:"partly_restored_uncertain,omitempty"`
+
+	// Whether the latest read found writes blocked on the cluster by someone other than PMM.
+	WritesBlockedElsewhere bool `json:"writes_blocked_elsewhere,omitempty"`
+
+	// configure
+	Configure *ListClusterPbmSummariesOKBodySummariesItems0Configure `json:"configure,omitempty"`
+
 	// last backup
 	LastBackup *ListClusterPbmSummariesOKBodySummariesItems0LastBackup `json:"last_backup,omitempty"`
 
@@ -570,6 +596,9 @@ type ListClusterPbmSummariesOKBodySummariesItems0 struct {
 
 	// running
 	Running *ListClusterPbmSummariesOKBodySummariesItems0Running `json:"running,omitempty"`
+
+	// schedule
+	Schedule *ListClusterPbmSummariesOKBodySummariesItems0Schedule `json:"schedule,omitempty"`
 }
 
 // Validate validates this list cluster pbm summaries OK body summaries items0
@@ -592,6 +621,18 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) Validate(formats strfmt.R
 		res = append(res, err)
 	}
 
+	if err := o.validatePartlyRestoredSince(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateWritesBlockedSince(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateConfigure(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := o.validateLastBackup(formats); err != nil {
 		res = append(res, err)
 	}
@@ -601,6 +642,10 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) Validate(formats strfmt.R
 	}
 
 	if err := o.validateRunning(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateSchedule(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -694,6 +739,53 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) validateMembers(formats s
 	return nil
 }
 
+func (o *ListClusterPbmSummariesOKBodySummariesItems0) validatePartlyRestoredSince(formats strfmt.Registry) error {
+	if swag.IsZero(o.PartlyRestoredSince) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("partly_restored_since", "body", "date-time", o.PartlyRestoredSince.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0) validateWritesBlockedSince(formats strfmt.Registry) error {
+	if swag.IsZero(o.WritesBlockedSince) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("writes_blocked_since", "body", "date-time", o.WritesBlockedSince.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0) validateConfigure(formats strfmt.Registry) error {
+	if swag.IsZero(o.Configure) { // not required
+		return nil
+	}
+
+	if o.Configure != nil {
+		if err := o.Configure.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("configure")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("configure")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (o *ListClusterPbmSummariesOKBodySummariesItems0) validateLastBackup(formats strfmt.Registry) error {
 	if swag.IsZero(o.LastBackup) { // not required
 		return nil
@@ -763,6 +855,29 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) validateRunning(formats s
 	return nil
 }
 
+func (o *ListClusterPbmSummariesOKBodySummariesItems0) validateSchedule(formats strfmt.Registry) error {
+	if swag.IsZero(o.Schedule) { // not required
+		return nil
+	}
+
+	if o.Schedule != nil {
+		if err := o.Schedule.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("schedule")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("schedule")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 // ContextValidate validate this list cluster pbm summaries OK body summaries items0 based on the context it is used
 func (o *ListClusterPbmSummariesOKBodySummariesItems0) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -775,6 +890,10 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) ContextValidate(ctx conte
 		res = append(res, err)
 	}
 
+	if err := o.contextValidateConfigure(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := o.contextValidateLastBackup(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -784,6 +903,10 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) ContextValidate(ctx conte
 	}
 
 	if err := o.contextValidateRunning(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.contextValidateSchedule(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -839,6 +962,30 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) contextValidateMembers(ct
 
 				return err
 			}
+		}
+	}
+
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0) contextValidateConfigure(ctx context.Context, formats strfmt.Registry) error {
+	if o.Configure != nil {
+
+		if swag.IsZero(o.Configure) { // not required
+			return nil
+		}
+
+		if err := o.Configure.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("configure")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("configure")
+			}
+
+			return err
 		}
 	}
 
@@ -917,6 +1064,30 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0) contextValidateRunning(ct
 	return nil
 }
 
+func (o *ListClusterPbmSummariesOKBodySummariesItems0) contextValidateSchedule(ctx context.Context, formats strfmt.Registry) error {
+	if o.Schedule != nil {
+
+		if swag.IsZero(o.Schedule) { // not required
+			return nil
+		}
+
+		if err := o.Schedule.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("schedule")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("schedule")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 // MarshalBinary interface implementation
 func (o *ListClusterPbmSummariesOKBodySummariesItems0) MarshalBinary() ([]byte, error) {
 	if o == nil {
@@ -977,6 +1148,77 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0AgentsItems0) MarshalBinary
 // UnmarshalBinary interface implementation
 func (o *ListClusterPbmSummariesOKBodySummariesItems0AgentsItems0) UnmarshalBinary(b []byte) error {
 	var res ListClusterPbmSummariesOKBodySummariesItems0AgentsItems0
+	if err := swag.ReadJSON(b, &res); err != nil {
+		return err
+	}
+	*o = res
+	return nil
+}
+
+/*
+ListClusterPbmSummariesOKBodySummariesItems0Configure PbmConfigureState is how far a cluster's backup settings are applied to its backup agents.
+swagger:model ListClusterPbmSummariesOKBodySummariesItems0Configure
+*/
+type ListClusterPbmSummariesOKBodySummariesItems0Configure struct {
+	// How far the cluster's backup settings are applied.
+	State string `json:"state,omitempty"`
+
+	// The configure operation the state comes from, empty when none does.
+	OperationID string `json:"operation_id,omitempty"`
+
+	// When PMM last applied the backup settings, unset until it has.
+	// Format: date-time
+	AppliedAt *strfmt.DateTime `json:"applied_at,omitempty"`
+
+	// Why the state is what it is, as a code; empty when there is nothing to say.
+	Reason string `json:"reason,omitempty"`
+
+	// The reason as text, naming the members or hosts it concerns, empty when PMM has no text for it.
+	Detail string `json:"detail,omitempty"`
+}
+
+// Validate validates this list cluster pbm summaries OK body summaries items0 configure
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Configure) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := o.validateAppliedAt(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Configure) validateAppliedAt(formats strfmt.Registry) error {
+	if swag.IsZero(o.AppliedAt) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("configure"+"."+"applied_at", "body", "date-time", o.AppliedAt.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// ContextValidate validates this list cluster pbm summaries OK body summaries items0 configure based on context it is used
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Configure) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	return nil
+}
+
+// MarshalBinary interface implementation
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Configure) MarshalBinary() ([]byte, error) {
+	if o == nil {
+		return nil, nil
+	}
+	return swag.WriteJSON(o)
+}
+
+// UnmarshalBinary interface implementation
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Configure) UnmarshalBinary(b []byte) error {
+	var res ListClusterPbmSummariesOKBodySummariesItems0Configure
 	if err := swag.ReadJSON(b, &res); err != nil {
 		return err
 	}
@@ -1064,6 +1306,9 @@ type ListClusterPbmSummariesOKBodySummariesItems0MembersItems0 struct {
 
 	// Whether this member's host facts were seen in the latest scan.
 	Seen bool `json:"seen,omitempty"`
+
+	// How the connection file PMM wrote protects the agent's password.
+	ConnectionForm *string `json:"connection_form,omitempty"`
 }
 
 // Validate validates this list cluster pbm summaries OK body summaries items0 members items0
@@ -1135,7 +1380,7 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0Pitr) UnmarshalBinary(b []b
 }
 
 /*
-ListClusterPbmSummariesOKBodySummariesItems0Running PbmRunningOp is a backup or restore in progress.
+ListClusterPbmSummariesOKBodySummariesItems0Running PbmRunningOp is an operation that PBM names as running.
 swagger:model ListClusterPbmSummariesOKBodySummariesItems0Running
 */
 type ListClusterPbmSummariesOKBodySummariesItems0Running struct {
@@ -1144,6 +1389,12 @@ type ListClusterPbmSummariesOKBodySummariesItems0Running struct {
 
 	// The operation's reported status.
 	Status string `json:"status,omitempty"`
+
+	// The backup the operation takes, restores or deletes.
+	Name string `json:"name,omitempty"`
+
+	// Whether the operation gave no sign of life for more than 30 seconds, which does not prove that it ended.
+	Stalled bool `json:"stalled,omitempty"`
 }
 
 // Validate validates this list cluster pbm summaries OK body summaries items0 running
@@ -1167,6 +1418,390 @@ func (o *ListClusterPbmSummariesOKBodySummariesItems0Running) MarshalBinary() ([
 // UnmarshalBinary interface implementation
 func (o *ListClusterPbmSummariesOKBodySummariesItems0Running) UnmarshalBinary(b []byte) error {
 	var res ListClusterPbmSummariesOKBodySummariesItems0Running
+	if err := swag.ReadJSON(b, &res); err != nil {
+		return err
+	}
+	*o = res
+	return nil
+}
+
+/*
+ListClusterPbmSummariesOKBodySummariesItems0Schedule BackupScheduleSummary is how the scheduled backups of a cluster stand.
+swagger:model ListClusterPbmSummariesOKBodySummariesItems0Schedule
+*/
+type ListClusterPbmSummariesOKBodySummariesItems0Schedule struct {
+	// BackupScheduleState says whether a cluster's backup policy takes backups there, or the first reason why not.
+	// Enum: ["BACKUP_SCHEDULE_STATE_UNSPECIFIED","BACKUP_SCHEDULE_STATE_ACTIVE","BACKUP_SCHEDULE_STATE_NO_POLICY","BACKUP_SCHEDULE_STATE_POLICY_OFF","BACKUP_SCHEDULE_STATE_BACKUP_OFF","BACKUP_SCHEDULE_STATE_PAUSED","BACKUP_SCHEDULE_STATE_NOT_CONFIGURED","BACKUP_SCHEDULE_STATE_HELD","BACKUP_SCHEDULE_STATE_NO_RULE_ON"]
+	State *string `json:"state,omitempty"`
+
+	// Since when a restore holds the scheduled backups, unset when none does.
+	// Format: date-time
+	HeldSince *strfmt.DateTime `json:"held_since,omitempty"`
+
+	// The restore that holds them.
+	HeldByOperationID string `json:"held_by_operation_id,omitempty"`
+
+	// Whether no backup of one of the rules succeeded for two due times.
+	Overdue bool `json:"overdue,omitempty"`
+
+	// How many backups the rules no longer keep that PMM failed to delete three times or more; it tries again once a day.
+	UndeletableBackups int32 `json:"undeletable_backups,omitempty"`
+
+	// How many rules that are on have a schedule PMM cannot read, so that they take no backups.
+	UnreadableRules int32 `json:"unreadable_rules,omitempty"`
+
+	// Since when PMM has been unable to delete old backups for one reason, set once that lasts an hour.
+	// Format: date-time
+	CleanupStoppedSince *strfmt.DateTime `json:"cleanup_stopped_since,omitempty"`
+
+	// last problem
+	LastProblem *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem `json:"last_problem,omitempty"`
+}
+
+// Validate validates this list cluster pbm summaries OK body summaries items0 schedule
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := o.validateState(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateHeldSince(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateCleanupStoppedSince(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateLastProblem(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+var listClusterPbmSummariesOkBodySummariesItems0ScheduleTypeStatePropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["BACKUP_SCHEDULE_STATE_UNSPECIFIED","BACKUP_SCHEDULE_STATE_ACTIVE","BACKUP_SCHEDULE_STATE_NO_POLICY","BACKUP_SCHEDULE_STATE_POLICY_OFF","BACKUP_SCHEDULE_STATE_BACKUP_OFF","BACKUP_SCHEDULE_STATE_PAUSED","BACKUP_SCHEDULE_STATE_NOT_CONFIGURED","BACKUP_SCHEDULE_STATE_HELD","BACKUP_SCHEDULE_STATE_NO_RULE_ON"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		listClusterPbmSummariesOkBodySummariesItems0ScheduleTypeStatePropEnum = append(listClusterPbmSummariesOkBodySummariesItems0ScheduleTypeStatePropEnum, v)
+	}
+}
+
+const (
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEUNSPECIFIED captures enum value "BACKUP_SCHEDULE_STATE_UNSPECIFIED"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEUNSPECIFIED string = "BACKUP_SCHEDULE_STATE_UNSPECIFIED"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEACTIVE captures enum value "BACKUP_SCHEDULE_STATE_ACTIVE"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEACTIVE string = "BACKUP_SCHEDULE_STATE_ACTIVE"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATENOPOLICY captures enum value "BACKUP_SCHEDULE_STATE_NO_POLICY"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATENOPOLICY string = "BACKUP_SCHEDULE_STATE_NO_POLICY"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEPOLICYOFF captures enum value "BACKUP_SCHEDULE_STATE_POLICY_OFF"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEPOLICYOFF string = "BACKUP_SCHEDULE_STATE_POLICY_OFF"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEBACKUPOFF captures enum value "BACKUP_SCHEDULE_STATE_BACKUP_OFF"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEBACKUPOFF string = "BACKUP_SCHEDULE_STATE_BACKUP_OFF"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEPAUSED captures enum value "BACKUP_SCHEDULE_STATE_PAUSED"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEPAUSED string = "BACKUP_SCHEDULE_STATE_PAUSED"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATENOTCONFIGURED captures enum value "BACKUP_SCHEDULE_STATE_NOT_CONFIGURED"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATENOTCONFIGURED string = "BACKUP_SCHEDULE_STATE_NOT_CONFIGURED"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEHELD captures enum value "BACKUP_SCHEDULE_STATE_HELD"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATEHELD string = "BACKUP_SCHEDULE_STATE_HELD"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATENORULEON captures enum value "BACKUP_SCHEDULE_STATE_NO_RULE_ON"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleStateBACKUPSCHEDULESTATENORULEON string = "BACKUP_SCHEDULE_STATE_NO_RULE_ON"
+)
+
+// prop value enum
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) validateStateEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, listClusterPbmSummariesOkBodySummariesItems0ScheduleTypeStatePropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) validateState(formats strfmt.Registry) error {
+	if swag.IsZero(o.State) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := o.validateStateEnum("schedule"+"."+"state", "body", *o.State); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) validateHeldSince(formats strfmt.Registry) error {
+	if swag.IsZero(o.HeldSince) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("schedule"+"."+"held_since", "body", "date-time", o.HeldSince.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) validateCleanupStoppedSince(formats strfmt.Registry) error {
+	if swag.IsZero(o.CleanupStoppedSince) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("schedule"+"."+"cleanup_stopped_since", "body", "date-time", o.CleanupStoppedSince.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) validateLastProblem(formats strfmt.Registry) error {
+	if swag.IsZero(o.LastProblem) { // not required
+		return nil
+	}
+
+	if o.LastProblem != nil {
+		if err := o.LastProblem.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("schedule" + "." + "last_problem")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("schedule" + "." + "last_problem")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ContextValidate validate this list cluster pbm summaries OK body summaries items0 schedule based on the context it is used
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := o.contextValidateLastProblem(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) contextValidateLastProblem(ctx context.Context, formats strfmt.Registry) error {
+	if o.LastProblem != nil {
+
+		if swag.IsZero(o.LastProblem) { // not required
+			return nil
+		}
+
+		if err := o.LastProblem.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("schedule" + "." + "last_problem")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("schedule" + "." + "last_problem")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+// MarshalBinary interface implementation
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) MarshalBinary() ([]byte, error) {
+	if o == nil {
+		return nil, nil
+	}
+	return swag.WriteJSON(o)
+}
+
+// UnmarshalBinary interface implementation
+func (o *ListClusterPbmSummariesOKBodySummariesItems0Schedule) UnmarshalBinary(b []byte) error {
+	var res ListClusterPbmSummariesOKBodySummariesItems0Schedule
+	if err := swag.ReadJSON(b, &res); err != nil {
+		return err
+	}
+	*o = res
+	return nil
+}
+
+/*
+ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem ScheduledBackup is a due time of a backup rule on a cluster and what became of it.
+swagger:model ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem
+*/
+type ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem struct {
+	// PMM's id of the due time.
+	RunID string `json:"run_id,omitempty"`
+
+	// The rule that was due.
+	RuleID string `json:"rule_id,omitempty"`
+
+	// The rule's name.
+	RuleName string `json:"rule_name,omitempty"`
+
+	// When the backup was due.
+	// Format: date-time
+	DueAt strfmt.DateTime `json:"due_at,omitempty"`
+
+	// Until when the backup may start.
+	// Format: date-time
+	StartBy strfmt.DateTime `json:"start_by,omitempty"`
+
+	// ScheduledBackupState is what became of a backup that was due.
+	// Enum: ["SCHEDULED_BACKUP_STATE_UNSPECIFIED","SCHEDULED_BACKUP_STATE_WAITING","SCHEDULED_BACKUP_STATE_STARTED","SCHEDULED_BACKUP_STATE_SKIPPED","SCHEDULED_BACKUP_STATE_MISSED"]
+	State *string `json:"state,omitempty"`
+
+	// The code of why the backup has not started, empty when there is nothing to say.
+	Reason string `json:"reason,omitempty"`
+
+	// Why the backup has not started.
+	Detail string `json:"detail,omitempty"`
+
+	// The last operation PMM started for it.
+	OperationID string `json:"operation_id,omitempty"`
+
+	// The status of that operation.
+	OperationStatus string `json:"operation_status,omitempty"`
+}
+
+// Validate validates this list cluster pbm summaries OK body summaries items0 schedule last problem
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := o.validateDueAt(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateStartBy(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := o.validateState(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) validateDueAt(formats strfmt.Registry) error {
+	if swag.IsZero(o.DueAt) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("schedule"+"."+"last_problem"+"."+"due_at", "body", "date-time", o.DueAt.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) validateStartBy(formats strfmt.Registry) error {
+	if swag.IsZero(o.StartBy) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("schedule"+"."+"last_problem"+"."+"start_by", "body", "date-time", o.StartBy.String(), formats); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+var listClusterPbmSummariesOkBodySummariesItems0ScheduleLastProblemTypeStatePropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["SCHEDULED_BACKUP_STATE_UNSPECIFIED","SCHEDULED_BACKUP_STATE_WAITING","SCHEDULED_BACKUP_STATE_STARTED","SCHEDULED_BACKUP_STATE_SKIPPED","SCHEDULED_BACKUP_STATE_MISSED"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		listClusterPbmSummariesOkBodySummariesItems0ScheduleLastProblemTypeStatePropEnum = append(listClusterPbmSummariesOkBodySummariesItems0ScheduleLastProblemTypeStatePropEnum, v)
+	}
+}
+
+const (
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATEUNSPECIFIED captures enum value "SCHEDULED_BACKUP_STATE_UNSPECIFIED"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATEUNSPECIFIED string = "SCHEDULED_BACKUP_STATE_UNSPECIFIED"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATEWAITING captures enum value "SCHEDULED_BACKUP_STATE_WAITING"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATEWAITING string = "SCHEDULED_BACKUP_STATE_WAITING"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATESTARTED captures enum value "SCHEDULED_BACKUP_STATE_STARTED"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATESTARTED string = "SCHEDULED_BACKUP_STATE_STARTED"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATESKIPPED captures enum value "SCHEDULED_BACKUP_STATE_SKIPPED"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATESKIPPED string = "SCHEDULED_BACKUP_STATE_SKIPPED"
+
+	// ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATEMISSED captures enum value "SCHEDULED_BACKUP_STATE_MISSED"
+	ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblemStateSCHEDULEDBACKUPSTATEMISSED string = "SCHEDULED_BACKUP_STATE_MISSED"
+)
+
+// prop value enum
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) validateStateEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, listClusterPbmSummariesOkBodySummariesItems0ScheduleLastProblemTypeStatePropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) validateState(formats strfmt.Registry) error {
+	if swag.IsZero(o.State) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := o.validateStateEnum("schedule"+"."+"last_problem"+"."+"state", "body", *o.State); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// ContextValidate validates this list cluster pbm summaries OK body summaries items0 schedule last problem based on context it is used
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	return nil
+}
+
+// MarshalBinary interface implementation
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) MarshalBinary() ([]byte, error) {
+	if o == nil {
+		return nil, nil
+	}
+	return swag.WriteJSON(o)
+}
+
+// UnmarshalBinary interface implementation
+func (o *ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem) UnmarshalBinary(b []byte) error {
+	var res ListClusterPbmSummariesOKBodySummariesItems0ScheduleLastProblem
 	if err := swag.ReadJSON(b, &res); err != nil {
 		return err
 	}

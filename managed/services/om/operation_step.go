@@ -37,8 +37,8 @@ const (
 	StepResultUnknown    StepResultKind = "unknown"
 )
 
-// legalStepTransitions is the step state machine; dispatching or running goes to unknown on a
-// vanished task, and the proof probe resolves unknown.
+// legalStepTransitions is the step state machine; a step a resume reopens starts planned, dispatching or running goes
+// to unknown on a vanished task, and the proof probe resolves unknown.
 var legalStepTransitions = map[models.OmStepStatus]map[models.OmStepStatus]bool{
 	models.OmStepPlanned:     set(models.OmStepDispatching),
 	models.OmStepDispatching: set(models.OmStepRunning, models.OmStepSucceeded, models.OmStepFailed, models.OmStepUnknown),
@@ -96,16 +96,16 @@ func updateUnknownStepResult(q *reform.Querier, stepID string, resultJSON []byte
 	return nil
 }
 
-// resolveUnknownStep resolves an unknown step by its proof probe; a true proof succeeds it and a
-// false proof fails it, after which attempt+1 is allowed.
-func resolveUnknownStep(q *reform.Querier, stepID string, trueProof bool) (bool, error) {
+// resolveUnknownStep resolves an unknown step by its proof probe, storing the probe's result when it returned one;
+// a true proof succeeds it and a false proof fails it, after which attempt+1 is allowed.
+func resolveUnknownStep(q *reform.Querier, stepID string, trueProof bool, resultJSON []byte) (bool, error) {
 	to := models.OmStepFailed
 	if trueProof {
 		to = models.OmStepSucceeded
 	}
 	res, err := q.Exec(
-		"UPDATE om_operation_steps SET status = $1, finished_at = now() WHERE id = $2 AND status = $3",
-		string(to), stepID, string(models.OmStepUnknown))
+		"UPDATE om_operation_steps SET status = $1, result = COALESCE($2, result), finished_at = now() WHERE id = $3 AND status = $4",
+		string(to), resultJSON, stepID, string(models.OmStepUnknown))
 	if err != nil {
 		return false, fmt.Errorf("failed to resolve unknown step: %w", err)
 	}

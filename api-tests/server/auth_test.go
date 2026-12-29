@@ -280,6 +280,203 @@ func TestBasicAuthPermissions(t *testing.T) {
 			{userType: "editor", login: editor, statusCode: 404},
 			{userType: "admin", login: admin, statusCode: 404},
 		}},
+		// the backup agent's operations need admin; with Operations off an admin's request fails after passing auth
+		{name: "install pbm", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000:installPbm", method: "POST", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "uninstall pbm", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000:uninstallPbm", method: "POST", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "configure pbm", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000:configurePbm", method: "POST", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// taking and deleting a backup need admin, and listing them viewer
+		{name: "run backup", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000:runBackup", method: "POST", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "list backups", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000/backups", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 400},
+			{userType: "viewer", login: viewer, statusCode: 400},
+			{userType: "editor", login: editor, statusCode: 400},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "get backup schedule", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000/backupSchedule", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 400},
+			{userType: "viewer", login: viewer, statusCode: 400},
+			{userType: "editor", login: editor, statusCode: 400},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "confirm backup deletions", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000/backupSchedule:confirmDeletions", method: "POST", body: `{"digest": "d"}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "resume backup schedules", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000/backupSchedule:resume", method: "POST", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "list scheduled backups", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000/scheduledBackups", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 400},
+			{userType: "viewer", login: viewer, statusCode: 400},
+			{userType: "editor", login: editor, statusCode: 400},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "delete backup", url: "/v1/om/backups/00000000-0000-0000-0000-000000000000", method: "DELETE", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// every role reads the backup policies, and only an admin changes them
+		{name: "list backup policies", url: "/v1/om/backupPolicies", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 400},
+			{userType: "viewer", login: viewer, statusCode: 400},
+			{userType: "editor", login: editor, statusCode: 400},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "get backup policy", url: "/v1/om/backupPolicies/00000000-0000-0000-0000-000000000000", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 400},
+			{userType: "viewer", login: viewer, statusCode: 400},
+			{userType: "editor", login: editor, statusCode: 400},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "create backup policy", url: "/v1/om/backupPolicies", method: "POST", body: `{"name": "auth-test", "rules": [{"name": "daily", "cron": "0 2 * * *", "time_zone": "UTC", "type": "logical", "keep_last": 7}]}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "update backup policy", url: "/v1/om/backupPolicies/00000000-0000-0000-0000-000000000000", method: "PUT", body: `{"version": 1, "rules": [{"name": "daily", "cron": "0 2 * * *", "time_zone": "UTC", "type": "logical", "keep_last": 7}]}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "preview backup policy update", url: "/v1/om/backupPolicies/00000000-0000-0000-0000-000000000000:previewUpdate", method: "POST", body: `{"update": {"version": 1, "rules": [{"name": "daily", "cron": "0 2 * * *", "time_zone": "UTC", "type": "logical", "keep_last": 7}]}}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "delete backup policy", url: "/v1/om/backupPolicies/00000000-0000-0000-0000-000000000000", method: "DELETE", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "check restore", url: "/v1/om/backups/00000000-0000-0000-0000-000000000000:checkRestore", method: "POST", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// a restore check names users, databases and clients, so it is an admin read
+		{name: "restore check", url: "/v1/om/restoreChecks/00000000-0000-0000-0000-000000000000", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// the risks of a backup name collections
+		{name: "backup risks", url: "/v1/om/backupRisks/00000000-0000-0000-0000-000000000000", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// a restore replaces a cluster's data, and its record names databases and clients
+		{name: "run restore", url: "/v1/om/backups/00000000-0000-0000-0000-000000000000:restore", method: "POST", body: `{"check_operation_id": "00000000-0000-0000-0000-000000000000"}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "get restore", url: "/v1/om/restores/00000000-0000-0000-0000-000000000000", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// what a restore left on a cluster is an admin's to undo
+		{name: "allow writes", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000:allowWrites", method: "POST", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "mark repaired", url: "/v1/om/clusters/00000000-0000-0000-0000-000000000000:markRepaired", method: "POST", body: `{"confirm_phrase": "REPAIRED"}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// the plan of a backup configuration change shows the storage, so it is an admin read
+		{name: "backup configure plan", url: "/v1/om/backupConfigurePlans/00000000-0000-0000-0000-000000000000", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// the plan and the report of a release name the hosts that hold a storage key
+		{name: "release plan", url: "/v1/om/releasePlans/00000000-0000-0000-0000-000000000000", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "release report", url: "/v1/om/releaseReports/00000000-0000-0000-0000-000000000000", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// the storage keys name the hosts that hold one
+		{name: "storage keys", url: "/v1/om/storageKeys", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "confirm storage key replaced", url: "/v1/om/storageKeys/00000000-0000-0000-0000-000000000000:confirmReplaced", method: "POST", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		// Operations settings are a viewer read, and their admin-only values an admin read
+		{name: "operations settings", url: "/v1/om/settings", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 400},
+			{userType: "viewer", login: viewer, statusCode: 400},
+			{userType: "editor", login: editor, statusCode: 400},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "operations admin settings", url: "/v1/om/adminSettings", method: "GET", userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
+		{name: "operations backup storage", url: "/v1/om/settings/backupStorage", method: "PUT", body: `{}`, userCase: []userCase{
+			{userType: "default", login: none, statusCode: 403},
+			{userType: "viewer", login: viewer, statusCode: 403},
+			{userType: "editor", login: editor, statusCode: 403},
+			{userType: "admin", login: admin, statusCode: 400},
+		}},
 	}
 
 	for _, test := range tests {

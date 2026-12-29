@@ -15,14 +15,31 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { describe, expect, it } from 'vitest';
-import { pbmByClusterId, pbmSummaryOf } from '../src/pbmHooks';
+import { createElement, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  PBM_KEY,
+  openConfigureOf,
+  pbmByClusterId,
+  pbmConfigureReason,
+  pbmSummaryOf,
+  unencryptedPbmMembers,
+  useRefreshPbmAfterOperation,
+} from '../src/pbmHooks';
+import { BACKUP_KEYS } from '../src/backupHooks';
 import {
   PBM_STATE_OPTIONS,
   PBM_STATE_ORDER,
   pbmStateRank,
 } from '../src/constants';
-import type { OmPbmState, OmPbmSummary } from '../src/types';
+import type {
+  OmOperation,
+  OmOperationStatus,
+  OmPbmState,
+  OmPbmSummary,
+} from '../src/types';
 
 const summary = (clusterId: string): OmPbmSummary => ({
   cluster_id: clusterId,
@@ -77,5 +94,131 @@ describe('pbmStateRank', () => {
     expect(PBM_STATE_OPTIONS.map((option) => option.value)).toEqual(
       PBM_STATE_ORDER
     );
+  });
+});
+
+describe('unencryptedPbmMembers', () => {
+  const member = (
+    host: string,
+    form?: 'encrypted' | 'load_credential' | 'group_file'
+  ) => ({
+    member_id: host,
+    host,
+    installed: true,
+    uri_on_command_line: false,
+    seen: true,
+    connection_form: form,
+  });
+
+  it('names the members whose connection file is not encrypted', () => {
+    const members = unencryptedPbmMembers({
+      ...summary('a'),
+      members: [
+        member('node00', 'encrypted'),
+        member('node01', 'load_credential'),
+        member('node02', 'group_file'),
+        member('node03'),
+      ],
+    });
+    expect(members.map((m) => m.host)).toEqual(['node01', 'node02']);
+  });
+
+  it('is empty without a summary', () => {
+    expect(unencryptedPbmMembers(undefined)).toEqual([]);
+  });
+});
+
+describe('useRefreshPbmAfterOperation', () => {
+  const op = (status: OmOperationStatus, version: number): OmOperation => ({
+    id: 'op-1',
+    kind: 'pbm.install',
+    kind_version: 1,
+    cluster_id: 'cluster-1',
+    status,
+    version,
+    params_revision: 1,
+    trigger: 'user',
+    created_at: '2026-12-21T10:00:00Z',
+    residual_hosts: [],
+  });
+
+  it('re-reads each time the operation settles, a resumed one that fails again too', () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { rerender } = renderHook(
+      ({ operation }: { operation: OmOperation }) =>
+        useRefreshPbmAfterOperation(operation),
+      { wrapper, initialProps: { operation: op('running', 1) } }
+    );
+    expect(invalidate).not.toHaveBeenCalled();
+
+    rerender({ operation: op('failed', 2) });
+    rerender({ operation: op('failed', 2) });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+
+    rerender({ operation: op('running', 3) });
+    rerender({ operation: op('failed', 4) });
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: PBM_KEY });
+  });
+
+  it('re-reads the backups and their schedule too once a backup settles', () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    renderHook(
+      () => useRefreshPbmAfterOperation(op('succeeded', 1), BACKUP_KEYS),
+      {
+        wrapper: ({ children }: { children: ReactNode }) =>
+          createElement(QueryClientProvider, { client }, children),
+      }
+    );
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+      [
+        PBM_KEY,
+        ['om:backups'],
+        ['om:backup-schedule'],
+        ['om:scheduled-backups'],
+      ]
+    );
+  });
+});
+
+describe('openConfigureOf', () => {
+  it.each(['checking', 'awaiting_approval', 'applying', 'failed'])(
+    'names the operation of a %s configure as open',
+    (state) => {
+      expect(openConfigureOf({ state, operation_id: 'op-cfg' })).toBe('op-cfg');
+    }
+  );
+
+  it.each(['none', 'applied', 'pending_apply', 'cannot_apply', 'unknown'])(
+    'names no open operation for %s',
+    (state) => {
+      expect(openConfigureOf({ state, operation_id: 'op-cfg' })).toBeNull();
+    }
+  );
+
+  it('names none without a configure or its id', () => {
+    expect(openConfigureOf(undefined)).toBeNull();
+    expect(openConfigureOf({ state: 'failed', operation_id: '' })).toBeNull();
+  });
+});
+
+describe('pbmConfigureReason', () => {
+  it('gives the detail, and never a bare code', () => {
+    const cannot = { state: 'cannot_apply', operation_id: '' };
+    expect(
+      pbmConfigureReason({
+        ...cannot,
+        reason: 'typed_keys_closed',
+        detail: 'typed storage keys are not available',
+      })
+    ).toBe('typed storage keys are not available');
+    expect(
+      pbmConfigureReason({ ...cannot, reason: 'not_renderable', detail: '' })
+    ).toBe('');
+    expect(pbmConfigureReason({ ...cannot, reason: '', detail: '' })).toBe('');
   });
 });

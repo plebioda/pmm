@@ -84,8 +84,7 @@ func TestHealthCheckRulesMatchTheProto(t *testing.T) {
 	}
 }
 
-// TestOmServiceAuthDefaultDeny requires every mutating OmService method to resolve to admin, so a new
-// operation cannot silently reach a viewer; read methods (Get/List) are left to the resolver's own rules.
+// TestOmServiceAuthDefaultDeny requires every mutating OmService method and every admin read to resolve to admin.
 func TestOmServiceAuthDefaultDeny(t *testing.T) {
 	t.Parallel()
 
@@ -94,10 +93,24 @@ func TestOmServiceAuthDefaultDeny(t *testing.T) {
 
 	// TriggerTopologyCollection only recomputes from data PMM already holds, so it stays viewer.
 	deliberateViewer := map[string]struct{}{"TriggerTopologyCollection": {}}
+	// Reads that return admin-only values; the Get/List skip below would otherwise leave them unchecked.
+	adminReads := map[string]struct{}{
+		"GetAdminSettings": {}, "GetBackupConfigurePlan": {}, "GetReleasePlan": {}, "GetReleaseReport": {},
+		"ListStorageKeys": {},
+	}
+	for name := range adminReads {
+		m := service.Methods().ByName(protoreflect.Name(name))
+		require.NotNil(t, m, "admin read %s is missing from OmService", name)
+		rule, _ := proto.GetExtension(m.Options(), annotations.E_Http).(*annotations.HttpRule)
+		require.NotNil(t, rule, "%s has no google.api.http annotation", name)
+		got, _ := resolveRule(http.MethodGet, rule.GetGet(), logrus.WithField("test", t.Name()))
+		assert.Equal(t, admin, got, "admin read %s must require admin on %s", name, rule.GetGet())
+	}
 	methods := service.Methods()
 	for i := range methods.Len() {
 		name := string(methods.Get(i).Name())
-		if strings.HasPrefix(name, "Get") || strings.HasPrefix(name, "List") {
+		_, adminRead := adminReads[name]
+		if !adminRead && (strings.HasPrefix(name, "Get") || strings.HasPrefix(name, "List")) {
 			continue
 		}
 		if _, ok := deliberateViewer[name]; ok {
@@ -284,6 +297,44 @@ func TestResolveRule(t *testing.T) {
 		{http.MethodGet, "/v1/om/inventory/bootstrap-runs/run-1", viewer},
 		// Uninstall is a cluster-scoped colon verb; the destructive trigger is admin.
 		{http.MethodPost, "/v1/om/clusters/cluster-1:uninstall", admin},
+		// Installing and uninstalling the backup agent run root steps on the cluster's hosts, so both are admin.
+		{http.MethodPost, "/v1/om/clusters/cluster-1:installPbm", admin},
+		{http.MethodPost, "/v1/om/clusters/cluster-1:uninstallPbm", admin},
+		// Configuring the backup agent writes the storage onto the cluster, and its plan shows the storage, so both are admin.
+		{http.MethodPost, "/v1/om/clusters/cluster-1:configurePbm", admin},
+		{http.MethodGet, "/v1/om/backupConfigurePlans/op-1", admin},
+		// The plan and the report of a release name the hosts that hold a storage key.
+		{http.MethodGet, "/v1/om/releasePlans/cluster-1", admin},
+		{http.MethodGet, "/v1/om/releaseReports/op-1", admin},
+		{http.MethodGet, "/v1/om/storageKeys", admin},
+		{http.MethodPost, "/v1/om/storageKeys/key-1:confirmReplaced", admin},
+		// Taking and deleting a backup are admin; the list of backups is a read and stays viewer.
+		{http.MethodPost, "/v1/om/clusters/cluster-1:runBackup", admin},
+		{http.MethodDelete, "/v1/om/backups/backup-1", admin},
+		{http.MethodGet, "/v1/om/clusters/cluster-1/backups", viewer},
+		{http.MethodGet, "/v1/om/clusters/cluster-1/backupSchedule", viewer},
+		{http.MethodPost, "/v1/om/clusters/cluster-1/backupSchedule:confirmDeletions", admin},
+		{http.MethodGet, "/v1/om/clusters/cluster-1/scheduledBackups", viewer},
+		// The risks of a backup name collections.
+		{http.MethodGet, "/v1/om/backupRisks/backup-1", admin},
+		{http.MethodGet, "/v1/om/backupPolicies", viewer},
+		{http.MethodGet, "/v1/om/backupPolicies/policy-1", viewer},
+		{http.MethodPost, "/v1/om/backupPolicies", admin},
+		{http.MethodPut, "/v1/om/backupPolicies/policy-1", admin},
+		{http.MethodPost, "/v1/om/backupPolicies/policy-1:previewUpdate", admin},
+		{http.MethodDelete, "/v1/om/backupPolicies/policy-1", admin},
+		// A restore check runs on the cluster's hosts, and its report names users, databases and clients, so both are admin.
+		{http.MethodPost, "/v1/om/backups/backup-1:checkRestore", admin},
+		{http.MethodGet, "/v1/om/restoreChecks/op-1", admin},
+		{http.MethodPost, "/v1/om/backups/backup-1:restore", admin},
+		{http.MethodGet, "/v1/om/restores/op-1", admin},
+		// Lifting a write block and the word that a cluster is repaired change what others may do to it, so both are admin.
+		{http.MethodPost, "/v1/om/clusters/cluster-1:allowWrites", admin},
+		{http.MethodPost, "/v1/om/clusters/cluster-1:markRepaired", admin},
+		{http.MethodPost, "/v1/om/clusters/cluster-1/backupSchedule:resume", admin},
+		{http.MethodGet, "/v1/om/clusters/cluster-1/backupSchedule", viewer},
+		// The backup summaries are a read and stay viewer.
+		{http.MethodGet, "/v1/om/clusters/pbmSummaries", viewer},
 		// Collection only recomputes from data PMM already holds, so it stays viewer.
 		{http.MethodPost, "/v1/om/topology/runs:collect", viewer},
 
@@ -299,6 +350,22 @@ func TestResolveRule(t *testing.T) {
 		{http.MethodPost, "/om.v1.OmService/CancelBootstrapRun", admin},
 		{http.MethodPost, "/om.v1.OmService/GetBootstrapRun", viewer},
 		{http.MethodPost, "/om.v1.OmService/TriggerUninstall", admin},
+		{http.MethodPost, "/om.v1.OmService/InstallPbm", admin},
+		{http.MethodPost, "/om.v1.OmService/UninstallPbm", admin},
+		{http.MethodPost, "/om.v1.OmService/ConfigurePbm", admin},
+		{http.MethodPost, "/om.v1.OmService/GetBackupConfigurePlan", admin},
+		{http.MethodPost, "/om.v1.OmService/GetReleasePlan", admin},
+		{http.MethodPost, "/om.v1.OmService/GetReleaseReport", admin},
+		{http.MethodPost, "/om.v1.OmService/RunBackup", admin},
+		{http.MethodPost, "/om.v1.OmService/ListBackups", viewer},
+		{http.MethodPost, "/om.v1.OmService/DeleteBackup", admin},
+		{http.MethodPost, "/om.v1.OmService/CheckRestore", admin},
+		{http.MethodPost, "/om.v1.OmService/GetRestoreCheck", admin},
+		{http.MethodPost, "/om.v1.OmService/GetBackupRisks", admin},
+		{http.MethodPost, "/om.v1.OmService/RunRestore", admin},
+		{http.MethodPost, "/om.v1.OmService/GetRestore", admin},
+		{http.MethodPost, "/om.v1.OmService/AllowWrites", admin},
+		{http.MethodPost, "/om.v1.OmService/MarkClusterRepaired", admin},
 
 		// The import review report is viewer-readable; the createUser command it carries is a separate
 		// admin-only reveal, so a viewer never reads the automation password.
@@ -315,13 +382,17 @@ func TestResolveRule(t *testing.T) {
 		{http.MethodGet, "/v1/actions/action-1", viewer},
 		{http.MethodPost, "/v1/actions:cancelAction", viewer},
 
-		// OM settings: GetSettings is the viewer read; writes are admin (default-deny).
+		// OM settings: GetSettings is the viewer read; GetAdminSettings and writes are admin (default-deny).
 		{http.MethodGet, "/v1/om/settings", viewer},
 		{http.MethodPut, "/v1/om/settings", admin},
 		{http.MethodDelete, "/v1/om/settings/overrides/retention_days", admin},
 		{http.MethodPost, "/om.v1.OmService/GetSettings", viewer},
 		{http.MethodPost, "/om.v1.OmService/UpdateSettings", admin},
 		{http.MethodPost, "/om.v1.OmService/DeleteSettingOverride", admin},
+		{http.MethodGet, "/v1/om/adminSettings", admin},
+		{http.MethodPost, "/om.v1.OmService/GetAdminSettings", admin},
+		{http.MethodPut, "/v1/om/settings/backupStorage", admin},
+		{http.MethodPost, "/om.v1.OmService/UpdateBackupStorage", admin},
 
 		// No matching rule falls back to grafanaAdmin.
 		{http.MethodGet, "/v1/unknown", grafanaAdmin},

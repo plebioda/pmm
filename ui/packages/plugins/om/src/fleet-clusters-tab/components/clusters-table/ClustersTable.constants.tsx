@@ -125,7 +125,7 @@ export const CLUSTER_COLUMNS: MRT_ColumnDef<OmClusterRow>[] = [
     accessorFn: (row) => row.pbm_summary?.state,
     id: 'backup',
     header: columns.backup,
-    size: 150,
+    size: 290,
     sortUndefined: 'last',
     filterFn: filterBy('backup'),
     // Worst posture first ascending, by rank rather than the state's spelling.

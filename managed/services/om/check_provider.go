@@ -50,7 +50,7 @@ func newFactCheckProvider(reader factObservationReader) *factCheckProvider {
 func (p *factCheckProvider) CheckInputs(
 	ctx context.Context, op *models.OmOperation, kind OperationKind,
 ) (CheckSet, map[string]any, map[string]time.Duration, map[string]map[string]any, error) {
-	profile := op.Kind + "_check"
+	profile := checkProfile(op)
 	subjects := kind.Subjects(op)
 	perSubject := make([]map[string]any, 0, len(subjects))
 	subjectAges := make([]time.Duration, 0, len(subjects))
@@ -75,6 +75,13 @@ func (p *factCheckProvider) CheckInputs(
 		}
 		facts[declared.Name] = value
 		ages[declared.Name] = age
+	}
+	for _, name := range set.Digested {
+		bySubject := make(map[string]any, len(subjectFacts))
+		for key, raw := range subjectFacts {
+			bySubject[key] = raw[name]
+		}
+		facts[digestedFact(name)] = bySubject
 	}
 	return set, facts, ages, subjectFacts, nil
 }

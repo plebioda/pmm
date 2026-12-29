@@ -20,6 +20,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"gopkg.in/reform.v1"
 
@@ -31,6 +32,15 @@ import (
 type ConfirmGuard struct {
 	ReportDigest   string
 	ParamsRevision int32
+	// Record stores what was chosen with the confirmation, once it is the one that counts; nil stores nothing.
+	Record func(tx *reform.TX) error
+}
+
+func (g *ConfirmGuard) record(tx *reform.TX) error {
+	if g == nil || g.Record == nil {
+		return nil
+	}
+	return g.Record(tx)
 }
 
 // StartOutcome is how one start-gate attempt ended.
@@ -72,6 +82,16 @@ func startGate(
 			outcome = StartRejected
 			return nil
 		}
+		err = confirm.record(tx)
+		if err != nil {
+			return err
+		}
+		if kind.BeforeLocks != nil {
+			err = beforeLocks(tx, op, kind)
+			if err != nil {
+				return err
+			}
+		}
 		err = acquireLocks(tx.Querier, op.ID, kind.LockSet(op))
 		if err != nil {
 			return err
@@ -82,7 +102,7 @@ func startGate(
 		}
 		if blocked {
 			outcome = StartBlockedAttention
-			return returnToChecking(tx, op.ID, false)
+			return returnToChecking(tx, op.ID, false, kind)
 		}
 		stale, err := recheck(tx)
 		if err != nil {
@@ -90,7 +110,7 @@ func startGate(
 		}
 		if stale {
 			outcome = StartStaleInput
-			return returnToChecking(tx, op.ID, true)
+			return returnToChecking(tx, op.ID, true, kind)
 		}
 		if kind.OnEnterRunning != nil {
 			err = kind.OnEnterRunning(tx, op)
@@ -104,15 +124,20 @@ func startGate(
 	if txErr != nil {
 		_, isConflict := parseLockConflict(txErr)
 		if isConflict {
-			err := queueAfterConflict(ctx, db, op.ID, from, seenVersion)
-			if err != nil {
-				return "", err
-			}
-			return StartQueued, nil
+			return queueAfterConflict(ctx, db, op.ID, from, seenVersion, confirm)
 		}
 		return "", txErr
 	}
 	return outcome, nil
+}
+
+// beforeLocks runs the kind's hook after a savepoint that returnToChecking goes back to.
+func beforeLocks(tx *reform.TX, op *models.OmOperation, kind OperationKind) error {
+	_, err := tx.Exec("SAVEPOINT before_locks")
+	if err != nil {
+		return fmt.Errorf("failed to set the start's savepoint: %w", err)
+	}
+	return kind.BeforeLocks(tx, op)
 }
 
 // openingCAS bumps the version to claim the attempt while keeping the status, so a second writer with
@@ -140,20 +165,30 @@ func openingCAS(tx *reform.TX, operationID string, from models.OmOperationStatus
 	return opened > 0, nil
 }
 
-// returnToChecking releases the locks and moves the operation back to checking; invalidate bumps the
-// plan revision so a later retry of the reviewed confirm cannot re-apply a stale plan.
-func returnToChecking(tx *reform.TX, operationID string, invalidate bool) error {
+// returnToChecking releases the locks and moves the operation back to checking to be judged on a reading collected
+// after the return; invalidate also bumps the plan revision and drops the reviewed digest.
+func returnToChecking(tx *reform.TX, operationID string, invalidate bool, kind OperationKind) error {
+	if kind.BeforeLocks != nil {
+		_, err := tx.Exec("ROLLBACK TO SAVEPOINT before_locks")
+		if err != nil {
+			return fmt.Errorf("failed to undo what came before the locks: %w", err)
+		}
+	}
 	err := releaseLocks(tx.Querier, operationID)
 	if err != nil {
 		return err
 	}
-	query := "UPDATE om_operations SET status = 'checking' WHERE id = $1"
+	query := "UPDATE om_operations SET status = 'checking', rescan_requested_at = now() WHERE id = $1"
 	if invalidate {
-		query = "UPDATE om_operations SET status = 'checking', params_revision = params_revision + 1 WHERE id = $1"
+		query = "UPDATE om_operations SET status = 'checking', rescan_requested_at = now(), " +
+			"params_revision = params_revision + 1, report_digest = NULL WHERE id = $1"
 	}
 	_, err = tx.Exec(query, operationID)
 	if err != nil {
 		return fmt.Errorf("failed to return operation to checking: %w", err)
+	}
+	if kind.ApprovalWindow > 0 {
+		return restartDeadline(tx, operationID, kind.Deadline)
 	}
 	return nil
 }
@@ -169,16 +204,37 @@ func enterRunning(tx *reform.TX, operationID string) error {
 	return nil
 }
 
+// restartDeadline gives an operation its whole deadline again, for a kind whose trigger stamped it before a confirm.
+func restartDeadline(tx *reform.TX, operationID string, deadline time.Duration) error {
+	_, err := tx.Exec("UPDATE om_operations SET deadline_at = $1 WHERE id = $2", deadlineFromNow(deadline), operationID)
+	if err != nil {
+		return fmt.Errorf("failed to restart the deadline of operation %s: %w", operationID, err)
+	}
+	return nil
+}
+
 // queueAfterConflict CASes an operation to queued after a lock conflict aborted its start-gate
 // transaction, because the rollback alone only restores the pre-CAS status.
-func queueAfterConflict(ctx context.Context, db *reform.DB, operationID string, from models.OmOperationStatus, seenVersion int32) error {
-	return db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
-		_, err := tx.Exec(
+func queueAfterConflict(
+	ctx context.Context, db *reform.DB, operationID string, from models.OmOperationStatus, seenVersion int32, confirm *ConfirmGuard,
+) (StartOutcome, error) {
+	outcome := StartRejected
+	err := db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
+		res, err := tx.Exec(
 			"UPDATE om_operations SET status = 'queued', version = version + 1 WHERE id = $1 AND status = $2 AND version = $3",
 			operationID, string(from), seenVersion)
 		if err != nil {
 			return fmt.Errorf("failed to queue after conflict: %w", err)
 		}
-		return nil
+		queued, err := res.RowsAffected()
+		if err != nil || queued == 0 {
+			return err
+		}
+		outcome = StartQueued
+		return confirm.record(tx)
 	})
+	if err != nil {
+		return "", err
+	}
+	return outcome, nil
 }

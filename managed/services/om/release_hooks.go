@@ -16,20 +16,67 @@
 package om
 
 import (
+	"fmt"
+
 	"gopkg.in/reform.v1"
 
 	"github.com/percona/pmm/managed/models"
 )
 
-// releaseOnSucceeded finalises a release once its steps have dropped PMM's automation user: it settles the
-// cluster's own owned items and secrets, hands the cluster back to monitored, and clears its attention.
+// releaseOnEnterRunning refuses to start a release while backup-agent work is open on the cluster, then restarts
+// its deadline, however long the release awaited confirmation.
+func releaseOnEnterRunning(tx *reform.TX, op *models.OmOperation) error {
+	err := refuseClusterPbmWork(tx, releaseParamsOf(op).ClusterID)
+	if err != nil {
+		return err
+	}
+	return restartDeadline(tx, op.ID, releaseDeadlineOf(op))
+}
+
+// refuseClusterPbmWork row-locks the cluster, which a backup-agent trigger also locks, then refuses open backup-agent work.
+func refuseClusterPbmWork(tx *reform.TX, clusterID string) error {
+	err := lockReleasedCluster(tx, clusterID)
+	if err != nil {
+		return err
+	}
+	return refusePbmWork(tx, clusterID)
+}
+
+// lockReleasedCluster row-locks the cluster a release is about.
+func lockReleasedCluster(tx *reform.TX, clusterID string) error {
+	_, err := tx.Exec("SELECT 1 FROM om_clusters WHERE id = $1 FOR UPDATE", clusterID)
+	if err != nil {
+		return fmt.Errorf("failed to lock cluster %s: %w", clusterID, err)
+	}
+	return nil
+}
+
+// releaseOnSucceeded finalises a release once its steps have dropped PMM's automation user: it settles the cluster's
+// own items, secrets and backup settings, hands over its backup agent, returns it to monitored, and clears its attention.
 func releaseOnSucceeded(tx *reform.TX, op *models.OmOperation) error {
 	params := releaseParamsOf(op)
-	err := settleReleasedItems(tx, op, params.ClusterID)
+	// A backup storage change row-locks the cluster too, so none lands between the settings delete and the hand-back.
+	err := lockReleasedCluster(tx, params.ClusterID)
+	if err != nil {
+		return err
+	}
+	err = settleReleasedItems(tx, op, params.ClusterID)
+	if err != nil {
+		return err
+	}
+	err = handOverBackupAgent(tx, op, params.ClusterID)
 	if err != nil {
 		return err
 	}
 	err = deleteClusterOwnSecrets(tx, params.ClusterID)
+	if err != nil {
+		return err
+	}
+	err = deleteClusterBackupSettings(tx, params.ClusterID)
+	if err != nil {
+		return err
+	}
+	err = deleteClusterRestoreChecks(tx, params.ClusterID)
 	if err != nil {
 		return err
 	}
@@ -51,12 +98,32 @@ func settleReleasedItems(tx *reform.TX, op *models.OmOperation, clusterID string
 	return err
 }
 
+// handOverBackupAgent records a backup agent PMM installed as the customer's, since release leaves it running.
+func handOverBackupAgent(tx *reform.TX, op *models.OmOperation, clusterID string) error {
+	present, err := pbmOwnedByOperations(tx.Querier, clusterID)
+	if err != nil || !present {
+		return err
+	}
+	return setBackupOwner(tx, clusterID, backupOwnerExternal, op.ID)
+}
+
 // deleteClusterOwnSecrets deletes PMM's own Operations secrets for the cluster (automation, keyfile, TLS,
 // every generation); a contributor's owner_kind-set secret survives, and the host keyFile on disk is untouched.
 func deleteClusterOwnSecrets(tx *reform.TX, clusterID string) error {
 	_, err := tx.Exec(
 		"DELETE FROM om_secrets WHERE cluster_id = $1 AND owner_kind IS NULL",
 		clusterID)
+	return err
+}
+
+// deleteClusterBackupSettings deletes the cluster's own backup settings and the hold on its schedules, so a later import starts
+// from the inherited ones rather than a storage that pointed at the backup agent PMM handed over.
+func deleteClusterBackupSettings(tx *reform.TX, clusterID string) error {
+	_, err := tx.Exec("DELETE FROM om_settings WHERE cluster_id = $1 AND key LIKE 'backup.%'", clusterID)
+	if err != nil {
+		return fmt.Errorf("failed to delete the backup settings of cluster %s: %w", clusterID, err)
+	}
+	_, err = models.ReleaseOmBackupSchedules(tx, clusterID)
 	return err
 }
 

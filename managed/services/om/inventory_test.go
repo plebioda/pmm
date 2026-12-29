@@ -1036,6 +1036,7 @@ func TestInventoryHostToProtoExposesAgentElevation(t *testing.T) {
 }
 
 func TestRefuseNodesThatAreNotTargetsReadsPMMNotTheEstate(t *testing.T) {
+	t.Parallel()
 	svc := &Service{db: storeTestDB(t), l: logrus.WithField("test", t.Name())}
 	host := extensionsHost{
 		NodeID:   "n1",
@@ -1142,6 +1143,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 	t.Parallel()
 
 	t.Run("reads the host's OS from inventory, then records a checking install operation", func(t *testing.T) {
+		t.Parallel()
 		stub := newSEPStubSeq(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
@@ -1366,6 +1368,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 	})
 
 	t.Run("a healthy executor records the install operation", func(t *testing.T) {
+		t.Parallel()
 		stub := newSEPStub(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04",
@@ -1386,6 +1389,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 	})
 
 	t.Run("seals a three-node plan, with member settings, when every host runs the same OS", func(t *testing.T) {
+		t.Parallel()
 		stub := newSEPStubSeq(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
@@ -1804,6 +1808,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 	})
 
 	t.Run("generates a named administrator's password when none is given, and returns it once", func(t *testing.T) {
+		t.Parallel()
 		stub := newSEPStub(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
@@ -1834,6 +1839,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 	})
 
 	t.Run("stores a chosen administrator password without echoing it", func(t *testing.T) {
+		t.Parallel()
 		stub := newSEPStub(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
@@ -1891,6 +1897,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 	})
 
 	t.Run("seals environment and cluster into the operation's params", func(t *testing.T) {
+		t.Parallel()
 		stub := newSEPStub(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
@@ -1914,6 +1921,7 @@ func TestTriggerHostBootstrap(t *testing.T) {
 	})
 
 	t.Run("leaves environment and cluster unset in params when neither was given", func(t *testing.T) {
+		t.Parallel()
 		stub := newSEPStub(
 			t, http.StatusOK,
 			`{"node_id": "n1", "executor_host": "n1", "observed": {"os_id": "ubuntu", "os_version_id": "22.04"}}`,
@@ -2289,11 +2297,12 @@ func TestInventoryErrorMapping(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name  string
-		code  int
-		body  string
-		want  codes.Code
-		hides bool
+		name    string
+		code    int
+		body    string
+		want    codes.Code
+		hides   bool
+		message string
 	}{
 		{
 			name: "a missing host stays missing",
@@ -2306,6 +2315,21 @@ func TestInventoryErrorMapping(t *testing.T) {
 			code: http.StatusUnprocessableEntity,
 			body: `{"detail": [{"loc": ["SCHEDULE__every"], "msg": "must be positive"}]}`,
 			want: codes.InvalidArgument,
+		},
+		{
+			name: "a validation failure does not echo the values the request carried",
+			code: http.StatusUnprocessableEntity,
+			body: `{"detail": [{"type": "missing", "loc": ["body", "port"], "msg": "Field required", ` +
+				`"input": {"name": "rs0"}, "ctx": {"value": "rs0"}, "url": "https://x"}]}`,
+			want:    codes.InvalidArgument,
+			message: `[{"loc":["body","port"],"msg":"Field required","type":"missing"}]`,
+		},
+		{
+			name:    "a detail of another shape is not echoed",
+			code:    http.StatusBadRequest,
+			body:    `{"detail": {"field": "value"}}`,
+			want:    codes.InvalidArgument,
+			message: "400 Bad Request",
 		},
 		{
 			// Reflecting the app's 401 would tell the browser to re-authenticate against PMM, which fixes nothing.
@@ -2340,6 +2364,9 @@ func TestInventoryErrorMapping(t *testing.T) {
 			assert.Equal(t, tc.want, status.Code(err))
 			if tc.hides {
 				assert.Contains(t, status.Convert(err).Message(), "PMM's token does not match EXTENSIONS_INTERNAL_TOKEN")
+			}
+			if tc.message != "" {
+				assert.Equal(t, tc.message, status.Convert(err).Message())
 			}
 		})
 	}

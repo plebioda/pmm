@@ -20,6 +20,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -40,13 +41,13 @@ func (s *Service) ListOperations(_ context.Context, req *omv1.ListOperationsRequ
 	}
 	out := make([]*omv1.Operation, len(ops))
 	for i := range ops {
-		out[i] = operationToProto(s.db.Querier, ops[i])
+		out[i] = operationToProto(s.db.Querier, s.l, ops[i])
 	}
 	return &omv1.ListOperationsResponse{Operations: out}, nil
 }
 
 // GetOperation returns one operation and its dispatched steps.
-func (s *Service) GetOperation(_ context.Context, req *omv1.GetOperationRequest) (*omv1.GetOperationResponse, error) {
+func (s *Service) GetOperation(ctx context.Context, req *omv1.GetOperationRequest) (*omv1.GetOperationResponse, error) {
 	op, steps, err := getOperation(s.db.Querier, req.GetOperationId())
 	if err != nil {
 		return nil, operationReadError(err)
@@ -55,7 +56,17 @@ func (s *Service) GetOperation(_ context.Context, req *omv1.GetOperationRequest)
 	for i := range steps {
 		out[i] = operationStepToProto(steps[i])
 	}
-	return &omv1.GetOperationResponse{Operation: operationToProto(s.db.Querier, op), Steps: out}, nil
+	operation := operationToProto(s.db.Querier, s.l, op)
+	readCtx, cancel := context.WithTimeout(ctx, pbmWaitingReadWait)
+	defer cancel()
+	_, waiting, err := pbmWaitingOf(readCtx, s.db.Querier, s.pbmFactReader, op, time.Now())
+	if err != nil {
+		s.l.WithField("operation_id", op.ID).WithError(err).Debug("failed to read what the operation waits for")
+	}
+	if waiting != "" {
+		operation.WaitingDetail = &waiting
+	}
+	return &omv1.GetOperationResponse{Operation: operation, Steps: out}, nil
 }
 
 // ConfirmOperation releases an operation awaiting confirmation to run, fencing on the reviewed version.
@@ -78,13 +89,24 @@ func (s *Service) ConfirmOperation(ctx context.Context, req *omv1.ConfirmOperati
 	if err != nil {
 		return nil, err
 	}
-	guard := &ConfirmGuard{ReportDigest: *op.ReportDigest, ParamsRevision: op.ParamsRevision}
+	if kind.ApprovalWindow > 0 && op.DeadlineAt != nil && time.Now().After(*op.DeadlineAt) {
+		return nil, status.Errorf(codes.FailedPrecondition,
+			"the operation waited for confirmation longer than %g hours; start it again", kind.ApprovalWindow.Hours())
+	}
+	record, err := recordResumeSchedules(op, req)
+	if err != nil {
+		return nil, err
+	}
+	guard := &ConfirmGuard{ReportDigest: *op.ReportDigest, ParamsRevision: op.ParamsRevision, Record: record}
 	recheck := Recheck(func(*reform.TX) (bool, error) { return false, nil })
 	if s.checks != nil {
 		recheck = recheckReadiness(ctx, s.checks, op, kind)
 	}
 	outcome, err := startGate(ctx, s.db, op, models.OmOperationAwaitingConfirmation, req.GetVersion(), guard, kind, lockSubjects(kind.LockSet(op)), recheck)
 	if err != nil {
+		if _, ok := status.FromError(err); ok {
+			return nil, err
+		}
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	if outcome != StartedRunning {
@@ -109,7 +131,7 @@ func (s *Service) CancelOperation(ctx context.Context, req *omv1.CancelOperation
 	}
 	moved, err := cancelOperation(ctx, s.db, op, req.GetVersion(), operationPrincipal, kind)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, enactError(err)
 	}
 	if !moved {
 		return nil, operationNotMoved(op.Status)
@@ -127,16 +149,13 @@ func (s *Service) ResumeOperation(ctx context.Context, req *omv1.ResumeOperation
 	if err != nil {
 		return nil, operationReadError(err)
 	}
-	kind, err := s.kindFor(op)
+	kind, err := s.resumableKind(op)
 	if err != nil {
 		return nil, err
 	}
-	if !kind.Resumable {
-		return nil, status.Errorf(codes.FailedPrecondition, "operation kind '%s' cannot be resumed", op.Kind)
-	}
 	moved, err := resumeOperation(ctx, s.db, op, req.GetVersion(), kind)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, enactError(err)
 	}
 	if !moved {
 		return nil, operationNotMoved(op.Status)
@@ -159,9 +178,21 @@ func (s *Service) AbandonOperation(ctx context.Context, req *omv1.AbandonOperati
 		return nil, err
 	}
 	kind, _ := s.operationRegistry.Kind(op.Kind)
+	var lift string
+	var kept bool
+	if op.Kind == restoreRunKind {
+		kind.OnTerminal = func(tx *reform.TX, op *models.OmOperation) error {
+			var err error
+			lift, kept, err = settleAbandonedRestore(tx, op, req.AllowWrites)
+			if err != nil {
+				return err
+			}
+			return releaseWithoutPolicy(tx, s.settingsRegistry, pbmParamsOf(op).ClusterID)
+		}
+	}
 	moved, err := abandonOperation(ctx, s.db, op, req.GetVersion(), kind)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, enactError(err)
 	}
 	if !moved {
 		return nil, operationNotMoved(op.Status)
@@ -170,7 +201,7 @@ func (s *Service) AbandonOperation(ctx context.Context, req *omv1.AbandonOperati
 	if err != nil {
 		return nil, err
 	}
-	return &omv1.AbandonOperationResponse{Operation: refreshed}, nil
+	return &omv1.AbandonOperationResponse{Operation: refreshed, AllowWritesOperationId: lift, WriteBlockKept: kept}, nil
 }
 
 // reloadOperation re-reads an operation after an action and maps it to its proto form.
@@ -179,7 +210,7 @@ func (s *Service) reloadOperation(operationID string) (*omv1.Operation, error) {
 	if err != nil {
 		return nil, operationReadError(err)
 	}
-	return operationToProto(s.db.Querier, op), nil
+	return operationToProto(s.db.Querier, s.l, op), nil
 }
 
 // kindFor resolves an operation's registered kind, refusing one no feature has registered.
@@ -187,6 +218,18 @@ func (s *Service) kindFor(op *models.OmOperation) (OperationKind, error) {
 	kind, ok := s.operationRegistry.Kind(op.Kind)
 	if !ok {
 		return OperationKind{}, status.Errorf(codes.FailedPrecondition, "operation kind '%s' is not registered", op.Kind)
+	}
+	return kind, nil
+}
+
+// resumableKind resolves an operation's kind and refuses one whose operations cannot be resumed.
+func (s *Service) resumableKind(op *models.OmOperation) (OperationKind, error) {
+	kind, err := s.kindFor(op)
+	if err != nil {
+		return OperationKind{}, err
+	}
+	if !kind.Resumable {
+		return OperationKind{}, status.Errorf(codes.FailedPrecondition, "operation kind '%s' cannot be resumed", op.Kind)
 	}
 	return kind, nil
 }
@@ -232,8 +275,12 @@ func confirmOutcomeError(outcome StartOutcome) error {
 }
 
 // operationToProto maps an operation row to its wire form; secret-bearing params and report are withheld.
-func operationToProto(q *reform.Querier, op *models.OmOperation) *omv1.Operation {
-	return &omv1.Operation{
+func operationToProto(q *reform.Querier, l *logrus.Entry, op *models.OmOperation) *omv1.Operation {
+	cause := pbmFailureOf(q, l, op)
+	if op.Kind == releaseKind {
+		cause = releaseFailureOf(q, l, op)
+	}
+	operation := &omv1.Operation{
 		Id:                op.ID,
 		Kind:              op.Kind,
 		KindVersion:       op.KindVersion,
@@ -254,7 +301,14 @@ func operationToProto(q *reform.Querier, op *models.OmOperation) *omv1.Operation
 		DeadlineAt:        optTimestamp(op.DeadlineAt),
 		ResidualHosts:     residualHostsToProto(op),
 		BootstrapRunId:    bootstrapRunIDToProto(q, op),
+		ErrorDetail:       cause.detail,
+		ErrorMemberHost:   cause.host,
+		SupersededBy:      op.SupersededBy,
 	}
+	if cause.reason != "" {
+		operation.FailureReason = &cause.reason
+	}
+	return operation
 }
 
 // bootstrapRunIDToProto returns the om_bootstrap run an install operation created, once its bootstrap

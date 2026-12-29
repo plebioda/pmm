@@ -17,6 +17,7 @@ package om
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -58,7 +59,8 @@ func opRow(t *testing.T, db *reform.DB, id string) (string, int32, int32, int) {
 }
 
 func TestStartGateRuns(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	op := checkingOp(t, db.Querier, clusterID)
 
@@ -72,7 +74,8 @@ func TestStartGateRuns(t *testing.T) {
 }
 
 func TestStartGateRejectsStaleVersion(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	op := checkingOp(t, db.Querier, clusterID)
 
@@ -87,9 +90,12 @@ func TestStartGateRejectsStaleVersion(t *testing.T) {
 }
 
 func TestStartGateStaleInputReturnsCheckingAndInvalidates(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	op := checkingOp(t, db.Querier, clusterID)
+	_, err := db.Exec("UPDATE om_operations SET report_digest = 'reviewed' WHERE id = $1", op.ID)
+	require.NoError(t, err)
 
 	stale := func(*reform.TX) (bool, error) { return true, nil }
 	outcome, err := startGate(t.Context(), db, op, models.OmOperationChecking, 1, nil, clusterExclusiveKind(), nil, stale)
@@ -100,10 +106,17 @@ func TestStartGateStaleInputReturnsCheckingAndInvalidates(t *testing.T) {
 	assert.Equal(t, string(models.OmOperationChecking), status)
 	assert.Equal(t, int32(2), paramsRevision)
 	assert.Equal(t, 0, locks)
+	var digest *string
+	var rescanRequestedAt *time.Time
+	require.NoError(t, db.QueryRow("SELECT report_digest, rescan_requested_at FROM om_operations WHERE id = $1", op.ID).
+		Scan(&digest, &rescanRequestedAt))
+	assert.Nil(t, digest, "the rules judge the facts afresh instead of rescanning for the reviewed ones")
+	assert.NotNil(t, rescanRequestedAt, "the operation is judged on a reading collected after the return")
 }
 
 func TestStartGateBlockedByAttention(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	op := checkingOp(t, db.Querier, clusterID)
 	raiseAttention(t, db.Querier, clusterID, AttentionDrift, "")
@@ -115,10 +128,14 @@ func TestStartGateBlockedByAttention(t *testing.T) {
 	status, _, _, locks := opRow(t, db, op.ID)
 	assert.Equal(t, string(models.OmOperationChecking), status)
 	assert.Equal(t, 0, locks)
+	var rescanRequestedAt *time.Time
+	require.NoError(t, db.QueryRow("SELECT rescan_requested_at FROM om_operations WHERE id = $1", op.ID).Scan(&rescanRequestedAt))
+	assert.NotNil(t, rescanRequestedAt, "the operation is judged on a reading collected after the return")
 }
 
 func TestStartGateFromQueuedWithSubjects(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	op := &models.OmOperation{
 		ID: uuid.New().String(), Kind: "test", KindVersion: 1, ClusterID: &clusterID,
@@ -137,7 +154,8 @@ func TestStartGateFromQueuedWithSubjects(t *testing.T) {
 }
 
 func TestStartGateConfirmFencesPlan(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	digest := "abc123"
 	newConfirmOp := func() *models.OmOperation {
@@ -167,7 +185,8 @@ func TestStartGateConfirmFencesPlan(t *testing.T) {
 }
 
 func TestStartGateLockConflictQueues(t *testing.T) {
-	db := lockTestDB(t)
+	t.Parallel()
+	db := parallelTestDB(t)
 	clusterID := lockCluster(t, db.Querier)
 	holder := lockOperation(t, db.Querier, clusterID)
 	require.NoError(t, acquireLocks(db.Querier, holder, []LockResource{{Kind: "cluster", ID: clusterID, Mode: models.OmLockExclusive}}))
@@ -180,4 +199,16 @@ func TestStartGateLockConflictQueues(t *testing.T) {
 	status, _, _, locks := opRow(t, db, op.ID)
 	assert.Equal(t, string(models.OmOperationQueued), status)
 	assert.Equal(t, 0, locks)
+}
+
+func TestQueueAfterConflictTellsWhetherItQueued(t *testing.T) {
+	t.Parallel()
+	db := parallelTestDB(t)
+	op := checkingOp(t, db.Querier, lockCluster(t, db.Querier))
+	outcome, err := queueAfterConflict(t.Context(), db, op.ID, models.OmOperationChecking, 1, nil)
+	require.NoError(t, err)
+	assert.Equal(t, StartQueued, outcome)
+	outcome, err = queueAfterConflict(t.Context(), db, op.ID, models.OmOperationChecking, 1, nil)
+	require.NoError(t, err)
+	assert.Equal(t, StartRejected, outcome, "the first one queued it")
 }

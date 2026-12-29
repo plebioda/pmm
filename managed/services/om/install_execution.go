@@ -17,6 +17,7 @@ package om
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -200,16 +201,21 @@ func (e *installStepExecutor) recordInstalledManifest(run *extensionsBootstrapRu
 // installStepExecutorProvider hands the install step executor to an install operation, the uninstall
 // executor to an uninstall operation, and the pending stub to any other kind.
 type installStepExecutorProvider struct {
-	db        *reform.DB
-	bootstrap *bootstrapClient
-	dbops     *dbopsClient
-	forgetter serviceForgetter
-	nudger    inventoryNudger
-	reader    factObservationReader
-	l         *logrus.Entry
+	db           *reform.DB
+	settings     *models.OmSettingsRegistry
+	bootstrap    *bootstrapClient
+	dbops        *dbopsClient
+	backup       *backupClient
+	scans        backupStateScanner
+	forgetter    serviceForgetter
+	nudger       inventoryNudger
+	reader       factObservationReader
+	metrics      metricsFactReader
+	l            *logrus.Entry
+	stateUpdater agentStateUpdater
 }
 
-// Executor returns the install, uninstall, import or release executor for its operation, else the pending stub.
+// Executor returns the executor for its operation's kind, else the pending stub.
 //
 //nolint:ireturn
 func (p installStepExecutorProvider) Executor(op *models.OmOperation, kind OperationKind) (StepExecutor, error) {
@@ -221,7 +227,18 @@ func (p installStepExecutorProvider) Executor(op *models.OmOperation, kind Opera
 	case importKind:
 		return &importStepExecutor{db: p.db, dbops: p.dbops, op: op, l: p.l}, nil
 	case releaseKind:
-		return &releaseStepExecutor{db: p.db, dbops: p.dbops, op: op, l: p.l}, nil
+		return &releaseStepExecutor{db: p.db, dbops: p.dbops, keys: p.pbmExecutor(op), op: op, l: p.l}, nil
+	}
+	if slices.Contains(pbmKinds, kind.Kind) {
+		return p.pbmExecutor(op), nil
 	}
 	return pendingStepExecutor{}, nil
+}
+
+// pbmExecutor returns the executor of an operation's backup-agent steps.
+func (p installStepExecutorProvider) pbmExecutor(op *models.OmOperation) *pbmStepExecutor {
+	return &pbmStepExecutor{
+		db: p.db, settings: p.settings, dbops: p.dbops, backup: p.backup, scans: p.scans, reader: p.reader,
+		metrics: p.metrics, random: rand.Reader, stateUpdater: p.stateUpdater, op: op, l: p.l,
+	}
 }

@@ -15,11 +15,24 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 import { request } from './api';
-import type { OmListClusterPbmSummariesResponse, OmPbmSummary } from './types';
+import { isOperationTerminal } from './operationHooks';
+import type {
+  OmListClusterPbmSummariesResponse,
+  OmOperation,
+  OmPbmConfigureState,
+  OmPbmMemberHost,
+  OmPbmSummary,
+} from './types';
 
-const PBM_KEY = ['om:pbm-summaries'];
+export const PBM_KEY = ['om:pbm-summaries'];
 
 /** Aligned with the topology snapshot: the backup read moves no faster than a scan. */
 const PBM_POLL_MS = 30000;
@@ -58,4 +71,55 @@ export function pbmSummaryOf(
   byCluster: Map<string, OmPbmSummary>
 ): OmPbmSummary | undefined {
   return omClusterId ? byCluster.get(omClusterId) : undefined;
+}
+
+const PBM_KEYS: readonly QueryKey[] = [PBM_KEY];
+
+/** Re-read the backup summaries, or the keys given, each time a backup-agent operation settles, keyed by its version so a resumed one that settles again re-reads them. */
+export function useRefreshPbmAfterOperation(
+  operation: OmOperation | undefined,
+  keys: readonly QueryKey[] = PBM_KEYS
+) {
+  const queryClient = useQueryClient();
+  const refreshedFor = useRef<string | null>(null);
+  const settled =
+    operation && isOperationTerminal(operation)
+      ? `${operation.id}:${operation.version}`
+      : null;
+  useEffect(() => {
+    if (!settled || refreshedFor.current === settled) {
+      return;
+    }
+    refreshedFor.current = settled;
+    keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+  }, [settled, queryClient, keys]);
+}
+
+/** Why a cluster's configure state is what it is, in the server's words, or empty; never a bare reason code. */
+export const pbmConfigureReason = (
+  configure: OmPbmConfigureState | null | undefined
+): string => configure?.detail || '';
+
+const OPEN_CONFIGURE_STATES = new Set([
+  'checking',
+  'awaiting_approval',
+  'applying',
+  'failed',
+]);
+
+/** The configure operation still open on a cluster, or null when none is. */
+export const openConfigureOf = (
+  configure: OmPbmConfigureState | null | undefined
+): string | null =>
+  configure && OPEN_CONFIGURE_STATES.has(configure.state)
+    ? configure.operation_id || null
+    : null;
+
+/** The members whose connection file keeps the agent's password unencrypted, so the UI can warn about them. */
+export function unencryptedPbmMembers(
+  summary: OmPbmSummary | undefined
+): OmPbmMemberHost[] {
+  return (summary?.members ?? []).filter(
+    (member) => member.connection_form && member.connection_form !== 'encrypted'
+  );
 }

@@ -1986,6 +1986,210 @@ END $$`,
   'checking', 'verify_pending', 'awaiting_confirmation', 'queued', 'running', 'cancelling',
   'succeeded', 'failed', 'cancelled', 'rolled_back', 'abandoned', 'external'))`,
 	},
+	{
+		// Operations for MongoDB: a resume stamps its in-flight steps with the current leader epoch, so a step's
+		// epoch may rise while the step is in flight; it never falls and the other identity columns never change.
+		`CREATE OR REPLACE FUNCTION om_operation_steps_identity_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.operation_id <> OLD.operation_id OR NEW.target_kind <> OLD.target_kind OR NEW.target_id <> OLD.target_id
+     OR NEW.phase <> OLD.phase OR NEW.step <> OLD.step OR NEW.attempt <> OLD.attempt
+     OR NEW.idempotency_key <> OLD.idempotency_key THEN
+    RAISE EXCEPTION 'om_operation_steps identity columns are immutable' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.epoch <> OLD.epoch AND (NEW.epoch < OLD.epoch OR OLD.status NOT IN ('dispatching', 'running', 'unknown')) THEN
+    RAISE EXCEPTION 'om_operation_steps epoch rises only while the step is in flight' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$`,
+	},
+	{
+		`CREATE TABLE om_backups (
+  id UUID PRIMARY KEY,
+  cluster_id UUID NOT NULL REFERENCES om_clusters (id),
+  name TEXT NOT NULL CHECK (name ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'),
+  backup_type TEXT NOT NULL CHECK (backup_type IN ('logical', 'physical', 'incremental', 'external')),
+  origin TEXT NOT NULL CHECK (origin IN ('on_demand', 'found')),
+  operation_id UUID REFERENCES om_operations (id),
+  status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed', 'cancelled', 'missing', 'deleted')),
+  pbm_status TEXT NOT NULL,
+  size_bytes BIGINT,
+  started_at TIMESTAMPTZ,
+  finished_at TIMESTAMPTZ,
+  restore_to TIMESTAMPTZ,
+  pbm_version TEXT,
+  mongodb_version TEXT,
+  warnings JSONB NOT NULL,
+  first_seen_at TIMESTAMPTZ NOT NULL,
+  last_seen_at TIMESTAMPTZ,
+  missing_since TIMESTAMPTZ,
+  delete_operation_id UUID REFERENCES om_operations (id),
+  deleted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL
+)`,
+		`CREATE UNIQUE INDEX om_backups_cluster_name ON om_backups (cluster_id, name)`,
+		`CREATE INDEX om_backups_listed ON om_backups (cluster_id, started_at DESC) WHERE deleted_at IS NULL`,
+		`CREATE TABLE om_backup_manifests (
+  backup_id UUID PRIMARY KEY REFERENCES om_backups (id),
+  namespaces_source TEXT NOT NULL CHECK (namespaces_source IN ('archive', 'live')),
+  manifest JSONB NOT NULL,
+  namespace_count INTEGER NOT NULL,
+  index_count INTEGER NOT NULL,
+  truncated BOOLEAN NOT NULL,
+  captured_at TIMESTAMPTZ NOT NULL
+)`,
+	},
+	{
+		// Operations for MongoDB: what a check of a restore found, and the users and roles a cluster had after a backup.
+		`ALTER TABLE om_backup_manifests ADD COLUMN users JSONB, ADD COLUMN roles JSONB,
+  ADD COLUMN structure_changes_after INTEGER, ADD COLUMN account_changes_after INTEGER`,
+		`CREATE TABLE om_restore_checks (
+  operation_id UUID PRIMARY KEY REFERENCES om_operations (id),
+  backup_id UUID NOT NULL,
+  cluster_id UUID NOT NULL REFERENCES om_clusters (id),
+  reading JSONB,
+  report JSONB,
+  captured_at TIMESTAMPTZ NOT NULL
+)`,
+	},
+	{
+		// Operations for MongoDB: the namespaces that came or went while a backup ran.
+		`ALTER TABLE om_backup_manifests ADD COLUMN changed_during JSONB`,
+	},
+	{
+		// Operations for MongoDB: the blocks of application writes PMM put on clusters for a restore.
+		`CREATE TABLE om_write_blocks (
+  cluster_id UUID PRIMARY KEY REFERENCES om_clusters (id),
+  operation_id UUID NOT NULL REFERENCES om_operations (id),
+  intended_at TIMESTAMPTZ NOT NULL,
+  on_since TIMESTAMPTZ
+)`,
+	},
+	{
+		// Operations for MongoDB: the restores of backups and how far each got.
+		`CREATE TABLE om_restores (
+  operation_id UUID PRIMARY KEY REFERENCES om_operations (id),
+  cluster_id UUID NOT NULL REFERENCES om_clusters (id),
+  backup_id UUID NOT NULL,
+  backup_name TEXT NOT NULL,
+  state TEXT NOT NULL CONSTRAINT om_restores_state_check CHECK (state IN ('planned', 'sending', 'running', 'done', 'failed', 'lost',
+    'unfenced', 'not_started', 'unknown')),
+  pbm_name TEXT,
+  data_dropped BOOLEAN NOT NULL,
+  agents_off JSONB,
+  progress JSONB,
+  comparison JSONB,
+  started_at TIMESTAMPTZ,
+  finished_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL
+)`,
+		`CREATE INDEX om_restores_cluster_idx ON om_restores (cluster_id)`,
+		`CREATE TABLE om_restore_commands (
+  cluster_id UUID PRIMARY KEY REFERENCES om_clusters (id),
+  recorded JSONB NOT NULL
+)`,
+	},
+	{
+		// Operations for MongoDB: the operation that replaced an abandoned one.
+		`ALTER TABLE om_operations ADD COLUMN superseded_by UUID REFERENCES om_operations (id)`,
+	},
+	{
+		// Operations for MongoDB: the namespaces that were renamed or dropped while a backup ran.
+		`ALTER TABLE om_backup_manifests ADD COLUMN namespaces_at_risk JSONB, ADD COLUMN restore_may_stop JSONB`,
+	},
+	{
+		// Operations for MongoDB: the named backup policies and their rules.
+		`CREATE TABLE om_backup_policies (
+  id UUID PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL,
+  version BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  removed_at TIMESTAMPTZ
+)`,
+		`CREATE UNIQUE INDEX om_backup_policies_live_name ON om_backup_policies (name) WHERE removed_at IS NULL`,
+		`CREATE TABLE om_backup_policy_rules (
+  id UUID PRIMARY KEY,
+  policy_id UUID NOT NULL REFERENCES om_backup_policies (id),
+  position INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL,
+  cron TEXT NOT NULL,
+  time_zone TEXT NOT NULL,
+  backup_type TEXT NOT NULL CONSTRAINT om_backup_policy_rules_type_ck CHECK (backup_type = 'logical'),
+  keep_last INTEGER CONSTRAINT om_backup_policy_rules_keep_last_ck CHECK (keep_last >= 1),
+  keep_days INTEGER CONSTRAINT om_backup_policy_rules_keep_days_ck CHECK (keep_days >= 1),
+  start_limit_minutes INTEGER NOT NULL CONSTRAINT om_backup_policy_rules_start_limit_ck CHECK (start_limit_minutes BETWEEN 15 AND 1440),
+  schedule_since TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  removed_at TIMESTAMPTZ,
+  CONSTRAINT om_backup_policy_rules_retention_ck CHECK (num_nonnulls(keep_last, keep_days) = 1)
+)`,
+		`CREATE INDEX om_backup_policy_rules_policy ON om_backup_policy_rules (policy_id, position)`,
+	},
+	{
+		// Operations for MongoDB: since when a rule applies to a cluster, without a foreign key to the cluster, as inserting
+		// one would lock the cluster after the schedules; what became of each due time; and the rule a backup is kept by.
+		`CREATE TABLE om_backup_schedules (
+  id UUID PRIMARY KEY,
+  cluster_id UUID NOT NULL,
+  rule_id UUID NOT NULL REFERENCES om_backup_policy_rules (id),
+  active_since TIMESTAMPTZ NOT NULL,
+  CONSTRAINT om_backup_schedules_cluster_rule UNIQUE (cluster_id, rule_id)
+)`,
+		`CREATE TABLE om_backup_schedule_runs (
+  id UUID PRIMARY KEY,
+  cluster_id UUID NOT NULL REFERENCES om_clusters (id),
+  rule_id UUID NOT NULL REFERENCES om_backup_policy_rules (id),
+  due_at TIMESTAMPTZ NOT NULL,
+  start_by TIMESTAMPTZ NOT NULL,
+  state TEXT NOT NULL CONSTRAINT om_backup_schedule_runs_state_ck CHECK (state IN ('waiting', 'started', 'skipped', 'missed')),
+  reason TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  operation_id UUID REFERENCES om_operations (id),
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  CONSTRAINT om_backup_schedule_runs_due UNIQUE (cluster_id, rule_id, due_at),
+  CONSTRAINT om_backup_schedule_runs_operation_ck CHECK (state <> 'started' OR operation_id IS NOT NULL)
+)`,
+		`CREATE INDEX om_backup_schedule_runs_listed ON om_backup_schedule_runs (cluster_id, due_at DESC)`,
+		`CREATE INDEX om_backup_schedule_runs_waiting ON om_backup_schedule_runs (due_at) WHERE state = 'waiting'`,
+		`CREATE INDEX om_backup_schedule_runs_old ON om_backup_schedule_runs (due_at)`,
+		`ALTER TABLE om_backups ADD COLUMN rule_id UUID REFERENCES om_backup_policy_rules (id), DROP CONSTRAINT om_backups_origin_check,
+  ADD CONSTRAINT om_backups_origin_check CHECK (origin IN ('on_demand', 'scheduled', 'found'))`,
+	},
+	{
+		// Operations for MongoDB: the backups a rule would delete as soon as it applies, which a person confirms first.
+		`ALTER TABLE om_backup_schedules ADD COLUMN judged_at TIMESTAMPTZ`,
+		`ALTER TABLE om_backups ADD COLUMN cleanup_unconfirmed BOOLEAN NOT NULL DEFAULT false`,
+		`ALTER TABLE om_backups ALTER COLUMN cleanup_unconfirmed DROP DEFAULT`,
+		`CREATE TABLE om_backup_cleanup_stops (
+  cluster_id UUID PRIMARY KEY REFERENCES om_clusters (id),
+  detail TEXT NOT NULL,
+  since TIMESTAMPTZ NOT NULL
+)`,
+	},
+	{
+		// Operations for MongoDB: the clusters whose scheduled backups a restore put on hold, and whether they go on after it.
+		`CREATE TABLE om_backup_holds (
+  cluster_id UUID PRIMARY KEY REFERENCES om_clusters (id),
+  operation_id UUID NOT NULL REFERENCES om_operations (id),
+  since TIMESTAMPTZ NOT NULL
+)`,
+		`ALTER TABLE om_restores ADD COLUMN resume_schedules BOOLEAN NOT NULL DEFAULT false`,
+		`ALTER TABLE om_restores ALTER COLUMN resume_schedules DROP DEFAULT`,
+	},
+	{
+		// Operations for MongoDB: the storage keys an admin replaced at the storage provider while hosts may still hold them.
+		`CREATE TABLE om_storage_key_answers (
+  key_ref UUID PRIMARY KEY,
+  answered_by TEXT NOT NULL,
+  answered_at TIMESTAMPTZ NOT NULL
+)`,
+	},
 }
 
 // ^^^ Avoid default values in schema definition. ^^^

@@ -17,8 +17,10 @@ package om
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"gopkg.in/reform.v1"
 
 	"github.com/percona/pmm/managed/models"
@@ -48,15 +50,21 @@ func clearOperationFailed(q *reform.Querier, clusterID string) error {
 	return nil
 }
 
-// resumeOperation moves a resumable failed operation back to running (keeping its locks) and clears
-// the operation_failed it raised; a different kind_version is refused and the row stays failed.
+// errResumeNotMoved undoes what a kind's hook wrote for a resume that moved no operation.
+var errResumeNotMoved = errors.New("resume moved no operation")
+
+// resumeOperation moves a resumable failed operation back to running when it holds its locks or to checking when it
+// holds none, reopens the steps its kind names and clears the operation_failed it raised.
 func resumeOperation(ctx context.Context, db *reform.DB, op *models.OmOperation, seenVersion int32, kind OperationKind) (bool, error) {
-	resumed := false
 	err := db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
+		err := kind.beforeResolve(tx, op, ResolveResume)
+		if err != nil {
+			return err
+		}
 		// A failure before the start gate holds no locks, so resume it back to checking to re-acquire
 		// them through the gate; a running failure already holds its locks and resumes in place.
 		var held int
-		err := tx.QueryRow("SELECT count(*) FROM om_locks WHERE operation_id = $1", op.ID).Scan(&held)
+		err = tx.QueryRow("SELECT count(*) FROM om_locks WHERE operation_id = $1", op.ID).Scan(&held)
 		if err != nil {
 			return err
 		}
@@ -69,13 +77,12 @@ func resumeOperation(ctx context.Context, db *reform.DB, op *models.OmOperation,
 			return err
 		}
 		if !moved {
-			return nil
+			return errResumeNotMoved
 		}
-		resumed = true
 		// Re-stamp the deadline from now so a resume after a timeout is not re-failed on the next tick
 		// by the deadline sweep reading the old, already-past deadline.
 		_, err = tx.Exec("UPDATE om_operations SET deadline_at = $1 WHERE id = $2",
-			deadlineFromNow(kind.Deadline), op.ID)
+			deadlineFromNow(kind.deadline(op)), op.ID)
 		if err != nil {
 			return err
 		}
@@ -91,12 +98,23 @@ func resumeOperation(ctx context.Context, db *reform.DB, op *models.OmOperation,
 		if err != nil {
 			return err
 		}
+		err = restampInFlightSteps(tx.Querier, op.ID)
+		if err != nil {
+			return err
+		}
+		err = reopenSteps(tx, op, kind)
+		if err != nil {
+			return err
+		}
 		if op.ClusterID != nil {
 			return clearOperationFailed(tx.Querier, *op.ClusterID)
 		}
 		return nil
 	})
-	return resumed, err
+	if errors.Is(err, errResumeNotMoved) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // abandonOperation moves a failed operation to abandoned on an admin's explicit resolution, releasing
@@ -104,28 +122,89 @@ func resumeOperation(ctx context.Context, db *reform.DB, op *models.OmOperation,
 func abandonOperation(ctx context.Context, db *reform.DB, op *models.OmOperation, seenVersion int32, kind OperationKind) (bool, error) {
 	abandoned := false
 	err := db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
-		moved, err := advanceStatus(tx.Querier, op.ID, models.OmOperationFailed, models.OmOperationAbandoned, seenVersion)
-		if err != nil {
-			return err
-		}
-		if !moved {
-			return nil
-		}
-		abandoned = true
-		err = finalizeTerminal(tx.Querier, op.ID)
-		if err != nil {
-			return err
-		}
-		if op.ClusterID != nil {
-			err = clearOperationFailed(tx.Querier, *op.ClusterID)
-			if err != nil {
-				return err
-			}
-		}
-		if kind.OnTerminal != nil {
-			return kind.OnTerminal(tx, op)
-		}
-		return nil
+		var err error
+		abandoned, err = abandonOperationIn(tx, op, seenVersion, kind)
+		return err
 	})
 	return abandoned, err
+}
+
+// abandonOperationIn does what abandonOperation does in the caller's transaction.
+func abandonOperationIn(tx *reform.TX, op *models.OmOperation, seenVersion int32, kind OperationKind) (bool, error) {
+	err := kind.beforeResolve(tx, op, ResolveAbandon)
+	if err != nil {
+		return false, err
+	}
+	moved, err := advanceStatus(tx.Querier, op.ID, models.OmOperationFailed, models.OmOperationAbandoned, seenVersion)
+	if err != nil || !moved {
+		return false, err
+	}
+	err = finalizeTerminal(tx.Querier, op.ID)
+	if err != nil {
+		return false, err
+	}
+	if op.ClusterID != nil {
+		err = clearOperationFailed(tx.Querier, *op.ClusterID)
+		if err != nil {
+			return false, err
+		}
+	}
+	if kind.OnTerminal != nil {
+		err = kind.OnTerminal(tx, op)
+	}
+	return err == nil, err
+}
+
+// restampInFlightSteps gives an operation's in-flight steps the current leader epoch, on a resume and on each
+// dispatch, so a step re-sent later is not refused as stale once the run's epoch rose in PMM Extensions.
+func restampInFlightSteps(q *reform.Querier, operationID string) error {
+	_, err := q.Exec("UPDATE om_operation_steps s SET epoch = l.epoch FROM om_leader_lease l "+
+		"WHERE l.singleton AND s.operation_id = $1 AND s.status IN ($2, $3, $4) AND s.epoch < l.epoch",
+		operationID, models.OmStepDispatching, models.OmStepRunning, models.OmStepUnknown)
+	if err != nil {
+		return fmt.Errorf("failed to stamp the in-flight steps with the leader epoch: %w", err)
+	}
+	return nil
+}
+
+// reopenSteps inserts a planned next attempt, under the current leader epoch, for each step the kind reopens on a
+// resume whose newest attempt succeeded, so the driver runs it again.
+func reopenSteps(tx *reform.TX, op *models.OmOperation, kind OperationKind) error {
+	if kind.ReopenOnResume == nil {
+		return nil
+	}
+	keys, err := kind.ReopenOnResume(tx.Querier, op)
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	_, steps, err := getOperation(tx.Querier, op.ID)
+	if err != nil {
+		return err
+	}
+	var epoch int64
+	err = tx.QueryRow("SELECT epoch FROM om_leader_lease WHERE singleton").Scan(&epoch)
+	if err != nil {
+		return fmt.Errorf("failed to read leader lease: %w", err)
+	}
+	latest := latestSteps(steps)
+	for _, key := range keys {
+		step := latest[key]
+		if step == nil || step.Status != models.OmStepSucceeded {
+			continue
+		}
+		plan := StepPlan{Phase: key.Phase, Step: key.Step, TargetKind: key.TargetKind, TargetID: key.TargetID}
+		attempt := step.Attempt + 1
+		err = tx.Insert(&models.OmOperationStep{
+			ID: uuid.New().String(), OperationID: op.ID, TargetKind: key.TargetKind, TargetID: key.TargetID,
+			Phase: key.Phase, Step: key.Step, Attempt: attempt, IdempotencyKey: plan.idempotencyKey(op.ID, attempt),
+			Epoch: epoch, Status: models.OmStepPlanned,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to reopen step %s: %w", key.Step, err)
+		}
+	}
+	return nil
 }

@@ -110,6 +110,7 @@ import (
 	"github.com/percona/pmm/managed/utils/clean"
 	"github.com/percona/pmm/managed/utils/distribution"
 	"github.com/percona/pmm/managed/utils/encryption"
+	"github.com/percona/pmm/managed/utils/env"
 	"github.com/percona/pmm/managed/utils/envvars"
 	"github.com/percona/pmm/managed/utils/interceptors"
 	platformClient "github.com/percona/pmm/managed/utils/platform"
@@ -1184,6 +1185,7 @@ func main() { //nolint:gocognit,maintidx,cyclop
 	omService.WithActions(actionsService)
 	omService.WithScanScheduler(extensionsURL, extensionsToken)
 	omService.WithOperationRunner(extensionsURL, extensionsToken)
+	omService.WithBackupSettings(env.GetBool(env.OmBackupTypedKeys))
 	prom.MustRegister(om.NewMetricsCollector(omService))
 
 	serverParams := &server.Params{
@@ -1298,6 +1300,10 @@ func main() { //nolint:gocognit,maintidx,cyclop
 
 	wg.Go(func() {
 		omService.RunOperationRunner(ctx)
+	})
+
+	wg.Go(func() {
+		omService.RunBackupClock(ctx)
 	})
 
 	haService.AddLeaderService(ha.NewContextService("checks", func(ctx context.Context) error {

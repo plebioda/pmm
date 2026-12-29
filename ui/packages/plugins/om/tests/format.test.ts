@@ -18,10 +18,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatAge,
+  formatBytes,
   formatCompactDuration,
   formatRunDuration,
   pluralize,
-  formatBytes,
   formatCompactNumber,
   formatHours,
   formatMillis,
@@ -120,7 +120,15 @@ describe('formatBytes', () => {
     [61 * 1024 ** 3, '61 GiB'],
     [1.6 * 1024 ** 4, '1.6 TiB'],
     [-5, '0 B'],
-  ])('reads %d as %s', (value, expected) => {
+    [0, '0 B'],
+    ['1023', '1023 B'],
+    ['1610612736', '1.5 GiB'],
+    [15 * 1024 * 1024, '15 MiB'],
+    [250 * 1024, '250 KiB'],
+    [null, ''],
+    ['', ''],
+    ['many', ''],
+  ])('reads %s as "%s"', (value, expected) => {
     expect(formatBytes(value)).toBe(expected);
   });
 });

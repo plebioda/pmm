@@ -78,8 +78,18 @@ var rules = map[string]role{
 	"/om.v1.OmService/DeleteInventoryConfigOverride": admin,
 	"/om.v1.OmService/TriggerHostBootstrap":          admin,
 	"/om.v1.OmService/CancelBootstrapRun":            admin,
+	"/om.v1.OmService/GetAdminSettings":              admin,
 	"/om.v1.OmService/UpdateSettings":                admin,
 	"/om.v1.OmService/DeleteSettingOverride":         admin,
+	"/om.v1.OmService/UpdateBackupStorage":           admin,
+	"/om.v1.OmService/ListBackupPolicies":            viewer,
+	"/om.v1.OmService/GetBackupPolicy":               viewer,
+	"/om.v1.OmService/CreateBackupPolicy":            admin,
+	"/om.v1.OmService/UpdateBackupPolicy":            admin,
+	"/om.v1.OmService/DeleteBackupPolicy":            admin,
+	"/om.v1.OmService/PreviewBackupPolicyUpdate":     admin,
+	"/om.v1.OmService/ConfirmBackupDeletions":        admin,
+	"/om.v1.OmService/ResumeBackupSchedules":         admin,
 	"/om.v1.OmService/ConfirmOperation":              admin,
 	"/om.v1.OmService/CancelOperation":               admin,
 	"/om.v1.OmService/ResumeOperation":               admin,
@@ -92,7 +102,25 @@ var rules = map[string]role{
 	"/om.v1.OmService/TriggerImport":                 admin,
 	"/om.v1.OmService/RevealImportCommand":           admin,
 	"/om.v1.OmService/TriggerRelease":                admin,
+	"/om.v1.OmService/GetReleasePlan":                admin,
+	"/om.v1.OmService/GetReleaseReport":              admin,
 	"/om.v1.OmService/TriggerElevationFix":           admin,
+	"/om.v1.OmService/InstallPbm":                    admin,
+	"/om.v1.OmService/UninstallPbm":                  admin,
+	"/om.v1.OmService/ConfigurePbm":                  admin,
+	"/om.v1.OmService/ListStorageKeys":               admin,
+	"/om.v1.OmService/ConfirmStorageKeyReplaced":     admin,
+	"/om.v1.OmService/RunBackup":                     admin,
+	"/om.v1.OmService/ListBackups":                   viewer,
+	"/om.v1.OmService/DeleteBackup":                  admin,
+	"/om.v1.OmService/CheckRestore":                  admin,
+	"/om.v1.OmService/GetRestoreCheck":               admin,
+	"/om.v1.OmService/GetBackupRisks":                admin,
+	"/om.v1.OmService/RunRestore":                    admin,
+	"/om.v1.OmService/GetRestore":                    admin,
+	"/om.v1.OmService/AllowWrites":                   admin,
+	"/om.v1.OmService/MarkClusterRepaired":           admin,
+	"/om.v1.OmService/GetBackupConfigurePlan":        admin,
 
 	// Advisor check authoring and testing; see methodRules.
 	"/advisors.v1.AdvisorService/CreateAdvisorCheck": admin,
@@ -141,7 +169,15 @@ var rules = map[string]role{
 	"/v1/qan":  viewer,
 	"/v1/qan:": viewer,
 
-	"/v1/om": viewer,
+	"/v1/om":                      viewer,
+	"/v1/om/adminSettings":        admin,
+	"/v1/om/backupConfigurePlans": admin,
+	"/v1/om/backupRisks":          admin,
+	"/v1/om/releasePlans":         admin,
+	"/v1/om/releaseReports":       admin,
+	"/v1/om/restoreChecks":        admin,
+	"/v1/om/restores":             admin,
+	"/v1/om/storageKeys":          admin,
 
 	"/prometheus":      admin,
 	"/victoriametrics": admin,
@@ -205,13 +241,23 @@ var methodRules = map[string]role{
 	http.MethodPut + " /v1/om/projects/":    admin,
 	http.MethodDelete + " /v1/om/projects/": admin,
 
+	// Backup policy writes share /v1/om/backupPolicies (GET lists them) and sit under it.
+	http.MethodPost + " /v1/om/backupPolicies":    admin,
+	http.MethodPost + " /v1/om/backupPolicies/":   admin,
+	http.MethodPut + " /v1/om/backupPolicies/":    admin,
+	http.MethodDelete + " /v1/om/backupPolicies/": admin,
+
 	// OM operation actions are colon verbs under /v1/om/operations/, whose GET reads are viewer.
 	http.MethodPost + " /v1/om/operations/": admin,
 
-	// TriggerUninstall, TriggerRelease and TriggerElevationFix are cluster-scoped colon verbs under /v1/om/clusters/.
+	// TriggerUninstall, TriggerRelease, TriggerElevationFix, InstallPbm, UninstallPbm, ConfigurePbm, RunBackup, AllowWrites,
+	// MarkClusterRepaired, ConfirmBackupDeletions and ResumeBackupSchedules are cluster-scoped colon verbs under /v1/om/clusters/.
 	http.MethodPost + " /v1/om/clusters/": admin,
 	// TriggerImport is a collection colon verb at /v1/om/clusters:import, with no cluster id.
 	http.MethodPost + " /v1/om/clusters:import": admin,
+	http.MethodDelete + " /v1/om/backups/":      admin,
+	// CheckRestore is a backup-scoped colon verb.
+	http.MethodPost + " /v1/om/backups/": admin,
 }
 
 var lbacPrefixes = []string{
