@@ -473,6 +473,61 @@ func TestCheckThatRanOutOfTimeSaysWhatItWaitedFor(t *testing.T) {
 			"runs and that PMM Server can reach it, then resume"+keep, *expire(t, r.svc, op.ID).ErrorDetail)
 	})
 
+	t.Run("a release's report names the members that did not answer", func(t *testing.T) {
+		t.Parallel()
+		db := parallelTestDB(t)
+		r := newKeyRelease(t, db, models.OmSettingSourceCluster)
+		op := r.trigger(t, db, false)
+		report := func() *omv1.GetReleaseReportResponse {
+			resp, err := r.svc.GetReleaseReport(t.Context(), &omv1.GetReleaseReportRequest{OperationId: op.ID})
+			require.NoError(t, err)
+			return resp
+		}
+		clear(r.reader.at)
+		expire(t, r.svc, op.ID)
+		assert.Empty(t, report().UnreadHosts, "no member answered")
+
+		r.reader.facts[r.memberIDs[0]], r.reader.at[r.memberIDs[0]] = map[string]any{factAgentElevation: "root"}, time.Now()
+		expire(t, r.svc, op.ID)
+		assert.Equal(t, []string{"node-b"}, report().UnreadHosts)
+		assert.Empty(t, report().FailedHosts, "nothing was tried")
+
+		_, err := db.Exec("UPDATE om_operations SET created_at = now() - interval '91 minutes', finished_at = now() - interval '1 hour' WHERE id = $1", op.ID)
+		require.NoError(t, err)
+		r.reader.at[r.memberIDs[0]] = time.Now().Add(-61 * time.Minute)
+		assert.Equal(t, []string{"node-b"}, report().UnreadHosts, "an answer from shortly before the end counts later too")
+
+		_, err = db.Exec("UPDATE om_operations SET error_code = 'checks_failed' WHERE id = $1", op.ID)
+		require.NoError(t, err)
+		assert.Empty(t, report().UnreadHosts, "the check ended for another reason")
+
+		_, err = db.Exec("UPDATE om_operations SET error_code = 'operation_timed_out', started_at = now() WHERE id = $1", op.ID)
+		require.NoError(t, err)
+		assert.Empty(t, report().UnreadHosts, "it ran out of time after the check")
+	})
+
+	t.Run("a cancelled release's report names the members that did not answer", func(t *testing.T) {
+		t.Parallel()
+		db := parallelTestDB(t)
+		r := newKeyRelease(t, db, models.OmSettingSourceCluster)
+		op := r.trigger(t, db, false)
+		unread := func(checked string) []string {
+			_, err := db.Exec("UPDATE om_operations SET status = 'cancelled', created_at = now() - interval '1 hour', rescan_requested_at = NULL, "+
+				"finished_at = now() - interval '1 hour' + $1::interval WHERE id = $2", checked, op.ID)
+			require.NoError(t, err)
+			resp, err := r.svc.GetReleaseReport(t.Context(), &omv1.GetReleaseReportRequest{OperationId: op.ID})
+			require.NoError(t, err)
+			return resp.UnreadHosts
+		}
+		clear(r.reader.at)
+		r.reader.facts[r.memberIDs[0]], r.reader.at[r.memberIDs[0]] = map[string]any{factAgentElevation: "root"}, time.Now().Add(-59*time.Minute)
+		assert.Equal(t, []string{"node-b"}, unread("20 minutes"))
+		assert.Empty(t, unread("50 seconds"), "the scan may still have run")
+
+		r.reader.facts[r.memberIDs[1]], r.reader.at[r.memberIDs[1]] = map[string]any{factAgentElevation: "root"}, time.Now().Add(-59*time.Minute)
+		assert.Empty(t, unread("20 minutes"), "every member answered before it was cancelled")
+	})
+
 	t.Run("a release that keeps the key", func(t *testing.T) {
 		t.Parallel()
 		db := parallelTestDB(t)

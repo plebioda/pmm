@@ -46410,7 +46410,7 @@
                   "x-order": 5
                 },
                 "failed_hosts": {
-                  "description": "The hosts from which the release could not remove the key.",
+                  "description": "The hosts from which the release could not remove the key, or for which its check did not pass.",
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -46418,7 +46418,7 @@
                   "x-order": 6
                 },
                 "unread_hosts": {
-                  "description": "The hosts that hold the key and whose members have not answered the check yet.",
+                  "description": "The hosts that hold the key and whose members have not answered the check, or had not when it ended.",
                   "type": "array",
                   "items": {
                     "type": "string"

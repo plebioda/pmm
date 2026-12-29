@@ -5890,9 +5890,9 @@ type GetReleaseReportResponse struct {
 	UncleanedHosts []string `protobuf:"bytes,5,rep,name=uncleaned_hosts,json=uncleanedHosts,proto3" json:"uncleaned_hosts,omitempty"`
 	// The hosts the release removed the key from.
 	RemovedHosts []string `protobuf:"bytes,6,rep,name=removed_hosts,json=removedHosts,proto3" json:"removed_hosts,omitempty"`
-	// The hosts from which the release could not remove the key.
+	// The hosts from which the release could not remove the key, or for which its check did not pass.
 	FailedHosts []string `protobuf:"bytes,7,rep,name=failed_hosts,json=failedHosts,proto3" json:"failed_hosts,omitempty"`
-	// The hosts that hold the key and whose members have not answered the check yet.
+	// The hosts that hold the key and whose members have not answered the check, or had not when it ended.
 	UnreadHosts   []string `protobuf:"bytes,8,rep,name=unread_hosts,json=unreadHosts,proto3" json:"unread_hosts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

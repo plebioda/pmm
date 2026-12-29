@@ -104,6 +104,7 @@ export const ReleaseDialog = ({
   const running =
     status === 'running' || status === 'queued' || status === 'cancelling';
   const failed = status === 'failed';
+  const cancelledUnstarted = status === 'cancelled' && !operation?.started_at;
   const waitingDetail =
     status === 'checking' ? operation?.waiting_detail : undefined;
   const terminal =
@@ -119,7 +120,11 @@ export const ReleaseDialog = ({
     refetch: refetchReport,
   } = useReleaseReport(
     operationId,
-    awaiting || status === 'succeeded' || failed || Boolean(waitingDetail),
+    awaiting ||
+      status === 'succeeded' ||
+      failed ||
+      cancelledUnstarted ||
+      Boolean(waitingDetail),
     operation?.version,
     Boolean(waitingDetail)
   );
@@ -216,12 +221,16 @@ export const ReleaseDialog = ({
                   ? `The release did not finish. ${operation.error_detail}`
                   : 'The release did not finish. Its automation user may still be present. Resume to retry it, or abandon it.'
                 : `The release is ${status?.replace('_', ' ')}.`}
-            {(status === 'succeeded' || failed) && report && (
-              <StorageKeyResultText
-                report={report}
-                finished={status === 'succeeded'}
-              />
-            )}
+            {(status === 'succeeded' || failed || cancelledUnstarted) &&
+              report && (
+                <StorageKeyResultText
+                  report={report}
+                  finished={status === 'succeeded'}
+                  started={
+                    status === 'succeeded' || Boolean(operation?.started_at)
+                  }
+                />
+              )}
           </Alert>
         )}
 

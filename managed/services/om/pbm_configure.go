@@ -102,7 +102,7 @@ const (
 		"storage directory and can write in what the others create there, making and removing small files and directories " +
 		"named .pmm-storage-check.* in it."
 	pbmImpactCheck     = "PBM stores the new configuration and then checks the storage from every backup agent."
-	pbmImpactCheckOnly = "PMM applies it again, and PBM checks the storage from every backup agent."
+	pbmImpactCheckOnly = "PMM applies the same configuration again, and PBM checks the storage from every backup agent."
 	pbmImpactLocation  = "Backups in the previous storage stay there; PMM lists them again only when that storage is configured again."
 	pbmImpactPrefix    = "The storage path of this cluster was fixed at its first backup; the path template and a rename do not change it."
 	pbmImpactKeys      = "PMM stores the keys on each member for pbm-agent and restarts pbm-agent there, one member at a time. They " +

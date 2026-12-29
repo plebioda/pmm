@@ -1147,9 +1147,9 @@ message GetReleaseReportResponse {
   repeated string uncleaned_hosts = 5;
   // The hosts the release removed the key from.
   repeated string removed_hosts = 6;
-  // The hosts from which the release could not remove the key.
+  // The hosts from which the release could not remove the key, or for which its check did not pass.
   repeated string failed_hosts = 7;
-  // The hosts that hold the key and whose members have not answered the check yet.
+  // The hosts that hold the key and whose members have not answered the check, or had not when it ended.
   repeated string unread_hosts = 8;
 }
 

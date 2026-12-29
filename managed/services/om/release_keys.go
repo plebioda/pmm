@@ -705,6 +705,22 @@ func releaseUnread(ctx context.Context, reader factObservationReader, op *models
 	return checkUnread(ctx, reader, op, params.Keys.Holders, others, now)
 }
 
+// releaseUnreadAt returns the time as of which to read which hosts a release's check waits for, or did when it ended, and whether to.
+func releaseUnreadAt(op *models.OmOperation, now time.Time) (time.Time, bool) {
+	switch {
+	case op.Status == models.OmOperationChecking:
+		return now, checkWaitsLong(op, now)
+	case op.FinishedAt == nil:
+		return time.Time{}, false
+	case op.Status == models.OmOperationFailed:
+		return *op.FinishedAt, op.ErrorCode != nil && *op.ErrorCode == reasonOperationTimedOut
+	case op.Status == models.OmOperationCancelled:
+		// An answer counts however old it is: a release can wait long for its confirmation before it is cancelled.
+		return checkingSince(op), checkWaitsLong(op, *op.FinishedAt)
+	}
+	return time.Time{}, false
+}
+
 // releaseWaitingOf returns what a release's check waits for, without the hosts that hold the storage key.
 func releaseWaitingOf(ctx context.Context, reader factObservationReader, op *models.OmOperation, now time.Time) (operationWait, error) {
 	hosts, answered, err := releaseUnread(ctx, reader, op, now)
@@ -751,7 +767,7 @@ func releaseTimeoutText(reason string) string {
 	return ended + ". Resume to check again"
 }
 
-// releaseCheckHosts returns the hosts for which the check before a release stopped it.
+// releaseCheckHosts returns the hosts for which the check before a release stopped it: the one it names, or all when no pmm-agent is connected.
 func releaseCheckHosts(op *models.OmOperation, keys *releaseKeys) ([]string, error) {
 	if *op.ErrorCode == releaseReasonHostGone {
 		return formerHostNames(keys.Elsewhere), nil
@@ -761,9 +777,10 @@ func releaseCheckHosts(op *models.OmOperation, keys *releaseKeys) ([]string, err
 	if err != nil {
 		return nil, fmt.Errorf("failed to read why the check of release %s failed: %w", op.ID, err)
 	}
+	allAway := *op.ErrorCode == pbmReasonNoAgentConnected
 	var hosts []string
 	for _, holder := range keys.Holders {
-		if fields.Path == "" || holder.MemberID == fields.Path {
+		if allAway || holder.MemberID == fields.Path {
 			hosts = append(hosts, holder.Host)
 		}
 	}
@@ -859,10 +876,11 @@ func (s *Service) GetReleaseReport(ctx context.Context, req *omv1.GetReleaseRepo
 			resp.FailedHosts = slices.Compact(resp.FailedHosts)
 		}
 		now := time.Now()
-		if op.Status == models.OmOperationChecking && s.pbmFactReader != nil && checkWaitsLong(op, now) {
+		at, ask := releaseUnreadAt(op, now)
+		if ask && s.pbmFactReader != nil {
 			readCtx, cancel := context.WithTimeout(ctx, pbmWaitingReadWait)
 			defer cancel()
-			resp.UnreadHosts, _, err = releaseUnread(readCtx, s.pbmFactReader, op, now)
+			resp.UnreadHosts, _, err = releaseUnread(readCtx, s.pbmFactReader, op, at)
 			if err != nil {
 				s.l.WithField("operation_id", op.ID).WithError(err).Debug("failed to read which hosts the release waits for")
 			}

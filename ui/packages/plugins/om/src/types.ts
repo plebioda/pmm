@@ -1065,9 +1065,9 @@ export interface OmReleaseReport {
   uncleaned_hosts: string[];
   /** The hosts the release removed the key from. */
   removed_hosts: string[];
-  /** The hosts from which the release could not remove the key. */
+  /** The hosts from which the release could not remove the key, or for which its check did not pass. */
   failed_hosts?: string[];
-  /** The hosts that hold the key and whose members have not answered the check yet. */
+  /** The hosts that hold the key and whose members have not answered the check, or had not when it ended. */
   unread_hosts?: string[];
 }
 

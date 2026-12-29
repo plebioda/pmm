@@ -471,7 +471,7 @@ func TestConfigurePlanSaysWhichMembersGetTheSameKeyAgain(t *testing.T) {
 		for _, change := range plan.Changes {
 			assert.Equal(t, pbmSecretStateUnchanged, change.SecretState, change.Path)
 		}
-		require.Equal(t, "PMM applies it again, and PBM checks the storage from every backup agent.", plan.Impact[0])
+		require.Equal(t, "PMM applies the same configuration again, and PBM checks the storage from every backup agent.", plan.Impact[0])
 		return plan.Impact[1:]
 	}
 	assert.Empty(t, impact(), "by PMM's own records")

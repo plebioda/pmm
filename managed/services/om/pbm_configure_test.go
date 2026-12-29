@@ -1399,7 +1399,7 @@ func TestGetBackupConfigurePlanWithoutAChange(t *testing.T) {
 	plan, err := f.svc.GetBackupConfigurePlan(t.Context(), &omv1.GetBackupConfigurePlanRequest{OperationId: resp.OperationId})
 	require.NoError(t, err)
 	assert.Empty(t, plan.Changes)
-	assert.Equal(t, []string{"PMM applies it again, and PBM checks the storage from every backup agent."}, plan.Impact)
+	assert.Equal(t, []string{"PMM applies the same configuration again, and PBM checks the storage from every backup agent."}, plan.Impact)
 }
 
 func TestNothingChangesWithStorageKeysThatStayOnly(t *testing.T) {

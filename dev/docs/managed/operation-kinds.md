@@ -328,7 +328,10 @@ describes the code behind it.
   once any member of the cluster has answered, or when there is only one holder. Nothing is read from
   PMM Extensions during a check's first minute. When a read fails, the last text and the last
   `unread_hosts` stand for 30 seconds. A check that runs out of time (`operation_timed_out`) stores what
-  it last waited for, a release's without a host, and `error_detail` says it.
+  it last waited for, a release's without a host, and `error_detail` says it. The release report works
+  out `unread_hosts` for such a check too, and for a release cancelled after a minute of checking: the
+  holders that had not answered. As nothing ran, its `failed_hosts` holds only a host the check names, or every
+  holder when none of their pmm-agents is connected (`no_agent_connected`).
 - **The storage key on the members** (`pbm_storage_key`): a typed key reaches PBM through
   pbm-agent's environment on each member, never through PBM's configuration. The trigger seals
   what the operation does (`planStorageKeys`):
