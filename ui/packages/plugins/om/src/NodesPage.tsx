@@ -86,6 +86,7 @@ import {
   useRefreshInventory,
 } from './inventoryHooks';
 import {
+  isOpenRelease,
   isOperationBusy,
   isOperationPending,
   useOmOperations,
@@ -1009,11 +1010,7 @@ export const NodesPage = () => {
   const openReleaseClusterIds = useMemo(() => {
     const open = new Set<string>();
     for (const op of operations.data ?? []) {
-      if (
-        op.cluster_id &&
-        op.kind === 'release' &&
-        (isOperationPending(op) || op.status === 'failed')
-      ) {
+      if (op.cluster_id && isOpenRelease(op)) {
         open.add(op.cluster_id);
       }
     }

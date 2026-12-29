@@ -136,6 +136,15 @@ export function isOperationPending(op: Pick<OmOperation, 'status'>): boolean {
   return PENDING_STATUSES.includes(op.status);
 }
 
+/** Whether a release waits for a person or failed, so its cluster offers Resume release. */
+export function isOpenRelease(
+  op: Pick<OmOperation, 'kind' | 'status'>
+): boolean {
+  return (
+    op.kind === 'release' && (isOperationPending(op) || op.status === 'failed')
+  );
+}
+
 /** Whether an operation is still moving on its own, for a poll cadence. */
 export function isOperationProgressing(
   op: Pick<OmOperation, 'status'>

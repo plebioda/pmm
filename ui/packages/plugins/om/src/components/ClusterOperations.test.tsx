@@ -15,9 +15,20 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { describe, expect, it } from 'vitest';
-import type { OmClusterRow, OmInventoryService } from '../types';
-import { clusterOperation } from './ClusterOperations';
+import { MenuList } from '@mui/material';
+import { render, renderHook, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { OmClusterRow, OmInventoryService, OmOperation } from '../types';
+import { clusterOperation, useClusterOperations } from './ClusterOperations';
+
+const { operations } = vi.hoisted(() => ({
+  operations: { current: [] as OmOperation[] },
+}));
+
+vi.mock('../operationHooks', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useOmOperations: () => ({ data: operations.current }),
+}));
 
 const row = (serviceIds: string[], managed = false): OmClusterRow =>
   ({
@@ -74,5 +85,34 @@ describe('clusterOperation', () => {
       }),
     ]);
     expect(op).toBeNull();
+  });
+});
+
+describe('useClusterOperations', () => {
+  const services = [
+    invService({
+      service_id: 's1',
+      om_cluster_id: 'uuid-1',
+      cluster_status: 'managed',
+      cluster_kind: 'replica_set',
+    }),
+  ];
+
+  it.each([
+    ['release', 'failed', 'Resume release'],
+    ['release', 'awaiting_confirmation', 'Resume release'],
+    ['release', 'abandoned', 'Stop managing'],
+    ['pbm.configure', 'failed', 'Stop managing'],
+  ])('for a %s operation that is %s offers %s', (kind, status, name) => {
+    operations.current = [
+      { cluster_id: 'uuid-1', kind, status } as OmOperation,
+    ];
+    const { result } = renderHook(() => useClusterOperations({ services }));
+    render(
+      <MenuList>
+        {result.current.menuItemsFor(row(['s1'], true), () => {})}
+      </MenuList>
+    );
+    expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
   });
 });

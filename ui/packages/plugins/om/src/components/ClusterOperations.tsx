@@ -19,6 +19,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Box, MenuItem, Tooltip } from '@mui/material';
 import { importableServicesOf, releasableClustersOf } from '../inventory';
 import {
+  isOpenRelease,
   isOperationBusy,
   isOperationPending,
   useOmOperations,
@@ -115,6 +116,15 @@ export function useClusterOperations({
     }
     return pending;
   }, [operations.data]);
+  const openReleaseClusterIds = useMemo(() => {
+    const open = new Set<string>();
+    for (const op of operations.data ?? []) {
+      if (op.cluster_id && isOpenRelease(op)) {
+        open.add(op.cluster_id);
+      }
+    }
+    return open;
+  }, [operations.data]);
 
   const operationFor = (row: OmClusterRow) => clusterOperation(row, services);
 
@@ -148,7 +158,9 @@ export function useClusterOperations({
               close();
             }}
           >
-            {pending ? 'Resume release' : 'Stop managing'}
+            {openReleaseClusterIds.has(operation.clusterId)
+              ? 'Resume release'
+              : 'Stop managing'}
           </MenuItem>
         </Box>
       </Tooltip>,
