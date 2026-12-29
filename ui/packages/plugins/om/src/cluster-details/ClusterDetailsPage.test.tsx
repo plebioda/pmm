@@ -39,6 +39,7 @@ import {
   shardedCluster,
   topology,
 } from '../../tests/fixtures';
+import { asReadOnlyReader } from '../../tests/auth';
 import { LocationProbe, PmmTheme } from '../../tests/testUtils';
 import { primitives } from '@percona/peak-ui';
 import { ClusterDetailsPage } from './ClusterDetailsPage';
@@ -90,10 +91,32 @@ vi.mock('../pbmHooks', async (importOriginal) => ({
   }),
 }));
 
-// Back up now reads the settings once its menu opens; they stay pending here.
+const { clusterBackups, useClusterBackups } = vi.hoisted(() => ({
+  clusterBackups: { current: [] as unknown[] },
+  useClusterBackups: vi.fn(),
+}));
+
+vi.mock('../backupHooks', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useClusterBackups,
+}));
+
+const { viewerSettings, adminSettings } = vi.hoisted(() => ({
+  viewerSettings: { current: undefined as unknown[] | undefined },
+  adminSettings: { current: undefined as unknown[] | undefined },
+}));
+
+// Back up now and the storage read the settings; they stay pending unless a test sets them.
 vi.mock('../settingsHooks', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useOmSettings: () => ({ isPending: true, isError: false }),
+  useOmSettings: (_scope: unknown, { enabled = true } = {}) =>
+    enabled && viewerSettings.current
+      ? { data: viewerSettings.current, isPending: false, isError: false }
+      : { isPending: true, isError: false },
+  useOmAdminSettings: (_scope: unknown, { enabled }: { enabled: boolean }) =>
+    enabled && adminSettings.current
+      ? { data: adminSettings.current, isPending: false, isError: false }
+      : { isPending: true, isError: false },
 }));
 
 // A stand-in for the configure dialog, which would read the server.
@@ -110,6 +133,13 @@ vi.mock('../components/ConfigurePbmDialog', () => ({
     </div>
   ),
   ConfigurePbmProgress: () => null,
+}));
+
+// A stand-in for the install dialog, which would start an install.
+vi.mock('../components/InstallPbmDialog', () => ({
+  InstallPbmDialog: ({ clusterName }: { clusterName: string | null }) => (
+    <div role="dialog" aria-label={`Install PBM on ${clusterName}`} />
+  ),
 }));
 
 const loaded = (data: OmTopologyResponse) =>
@@ -248,6 +278,14 @@ describe('ClusterDetailsPage', () => {
     loaded(estate());
     pbmSummaries.current = [];
     pbmFailed.current = false;
+    clusterBackups.current = [];
+    viewerSettings.current = undefined;
+    adminSettings.current = undefined;
+    useClusterBackups.mockImplementation(() => ({
+      data: { backups: clusterBackups.current, total_items: 0, total_pages: 0 },
+      isPending: false,
+      isError: false,
+    }));
     withMetrics(readings());
     withTrends();
     useOmInventoryServices.mockReturnValue({ data: [] });
@@ -842,16 +880,34 @@ describe('ClusterDetailsPage', () => {
       installed_by_operations: true,
       backup_owner: 'operations',
       configure: { state: 'applied', operation_id: 'op-1' },
+      agents: [
+        {
+          host: 'rpt-1:27017',
+          version: 'v2.17.0',
+          role: '',
+          ok: true,
+          storage_error: false,
+        },
+        {
+          host: 'rpt-2:27017',
+          version: 'v2.17.0',
+          role: '',
+          ok: false,
+          storage_error: false,
+        },
+      ],
+      pitr: { configured: true, running: true },
+      last_backup: {
+        name: '2026-12-29T09:00:00Z',
+        type: 'logical',
+        status: 'done',
+      },
     };
     const section = () => screen.getByTestId('om-cluster-backup');
-    const openActions = () =>
-      fireEvent.click(
-        within(section()).getByRole('button', {
-          name: 'Backup actions for reporting',
-        })
-      );
+    const button = (name: string) =>
+      within(section()).getByRole('button', { name });
 
-    it('shows a managed cluster its backup state, its backups and its actions', () => {
+    it('shows a managed cluster its PBM, storage and last backup', () => {
       managed();
       pbmSummaries.current = [summary];
       renderPage('rs-id');
@@ -859,15 +915,144 @@ describe('ClusterDetailsPage', () => {
       expect(within(section()).getByTestId('om-pbm-state')).toHaveTextContent(
         'Configured'
       );
+      for (const text of [
+        'Version v2.17.0',
+        '1 of 2 agents up',
+        'Installed by PMM',
+        'PITR on',
+        '2026-12-29T09:00:00Z (done)',
+        '2 backups in storage',
+      ]) {
+        expect(section()).toHaveTextContent(text);
+      }
+      expect(within(section()).queryByTestId('om-pbm-elsewhere')).toBeNull();
+    });
+
+    it('shows an admin where the backups go and others only that it is set', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      const storage = {
+        key: 'backup.storage',
+        source: 'OM_SETTING_SOURCE_CLUSTER',
+        is_set: true,
+        has_override: true,
+      };
+      adminSettings.current = [
+        {
+          ...storage,
+          value: {
+            type: 's3_compatible',
+            s3: { bucket: 'pbm', endpoint: 'http://s3:9000' },
+          },
+        },
+      ];
+      viewerSettings.current = [{ ...storage, value: null }];
+      const { unmount } = renderPage('rs-id');
+
+      expect(section()).toHaveTextContent(
+        'S3-compatible bucket pbm at http://s3:9000'
+      );
+      unmount();
+
+      asReadOnlyReader();
+      renderPage('rs-id');
+      expect(section()).toHaveTextContent('Set; details are for admins');
+      expect(section()).not.toHaveTextContent('bucket pbm');
+    });
+
+    it('offers its backup actions as buttons and uninstall behind a menu', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      renderPage('rs-id');
+
+      // The settings are still being read, so Back up now waits for them.
+      expect(button('Back up now')).toBeDisabled();
+      expect(button('Configure PBM')).toBeEnabled();
+      expect(button('Backups of reporting (2)')).toBeInTheDocument();
       expect(
-        within(section()).getByRole('button', {
-          name: 'Backups of reporting (2)',
-        })
-      ).toBeInTheDocument();
-      openActions();
+        within(section()).queryByRole('button', { name: 'Uninstall PBM' })
+      ).toBeNull();
+
+      fireEvent.click(button('More backup actions'));
       expect(
-        screen.getByRole('menuitem', { name: 'Back up now' })
+        screen.getByRole('menuitem', { name: 'Uninstall PBM' })
       ).toBeInTheDocument();
+    });
+
+    it('offers Install PBM where the cluster has none', () => {
+      managed();
+      pbmSummaries.current = [
+        {
+          ...summary,
+          state: 'not_installed',
+          installed_by_operations: false,
+          backup_owner: '',
+          agents: [],
+          last_backup: null,
+          configure: null,
+        },
+      ];
+      renderPage('rs-id');
+
+      expect(section()).toHaveTextContent('Not installed');
+      fireEvent.click(button('Install PBM'));
+      expect(
+        screen.getByRole('dialog', { name: 'Install PBM on reporting' })
+      ).toBeInTheDocument();
+    });
+
+    it('says why a PBM that PMM did not install offers nothing', () => {
+      managed();
+      pbmSummaries.current = [
+        { ...summary, installed_by_operations: false, backup_owner: '' },
+      ];
+      renderPage('rs-id');
+
+      expect(section()).toHaveTextContent('Installed outside PMM');
+      expect(
+        within(section()).getByTestId('om-pbm-elsewhere')
+      ).toHaveTextContent('PMM did not install it');
+      for (const name of ['Install PBM', 'Back up now', 'Configure PBM']) {
+        expect(within(section()).queryByRole('button', { name })).toBeNull();
+      }
+    });
+
+    it('lists the newest five backups', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      clusterBackups.current = [
+        {
+          backup_id: 'b1',
+          status: 'BACKUP_STATUS_DONE',
+          type: 'logical',
+          started_at: '2026-12-29T09:00:00Z',
+        },
+        {
+          backup_id: 'b2',
+          status: 'BACKUP_STATUS_FAILED',
+          type: 'logical',
+          started_at: '2026-12-28T09:00:00Z',
+        },
+      ];
+      renderPage('rs-id');
+
+      const rows = within(section()).getAllByTestId('om-recent-backup');
+      expect(rows.map((row) => row.textContent)).toEqual([
+        expect.stringContaining('Done'),
+        expect.stringContaining('Failed'),
+      ]);
+      expect(useClusterBackups).toHaveBeenCalledWith('c-rs', {
+        pageIndex: 0,
+        pageSize: 5,
+      });
+    });
+
+    it('says when the cluster has no backups yet', () => {
+      managed();
+      pbmSummaries.current = [summary];
+      renderPage('rs-id');
+
+      expect(section()).toHaveTextContent('No backups yet.');
     });
 
     it('tells a monitored cluster that only managed clusters are backed up', () => {
@@ -903,8 +1088,7 @@ describe('ClusterDetailsPage', () => {
       managed();
       pbmSummaries.current = [summary];
       const { rerender } = renderPage('rs-id');
-      openActions();
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Configure PBM' }));
+      fireEvent.click(button('Configure PBM'));
       expect(
         screen.getByRole('dialog', { name: 'Configure PBM on reporting' })
       ).toBeInTheDocument();

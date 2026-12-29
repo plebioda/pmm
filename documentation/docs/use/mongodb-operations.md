@@ -282,14 +282,23 @@ Advisor results require the **Editor** role. If you have the **Viewer** role, th
 
 ### Back up the cluster
 
-The **Backup** section has the same backup state and controls as the cluster's **Backup** column on the **Clusters** tab. For a cluster that **Operations** doesn't manage, the section says that only managed clusters can be backed up from PMM.
+The **Backup** section shows how PBM runs on the cluster and offers its backup actions. For a cluster that **Operations** doesn't manage, the section says that only managed clusters can be backed up from PMM.
+
+The section shows:
+
+- **PBM**: its state, its version, how many of its agents are up, and whether PMM installed it
+- **Storage**: where backups go, and whether PITR is running
+- **Last backup**: the newest backup, and how many backups are in the storage
+- **Recent backups**: the five newest backups, with their type, status and size
+
+If PBM runs on the cluster but PMM didn't install it, the section says so and offers no backup actions. PMM backs up only the clusters where it installed PBM.
 
 In the **Backup** section, you can:
 
-- Check whether PBM is installed and configured, whether its scheduled backups need attention, and whether a restore is in progress
+- Click **Install PBM**, **Configure PBM** or **Back up now**, whichever applies to the cluster
 - Click **Backups** to list the cluster's backups, and to restore or delete one
 - Click the **Backup settings** icon to turn backups of the cluster on or off and to choose its storage
-- Click **⋮** to back up now, or to install, configure, or uninstall PBM
+- Click **⋮** to uninstall PBM
 
 For the steps, see [Back up managed MongoDB clusters](mongodb-operations-backup.md), [Schedule backups of managed MongoDB clusters](mongodb-operations-backup-schedules.md), and [Restore managed MongoDB clusters](mongodb-operations-restore.md).
 

@@ -49,7 +49,7 @@ import type { OmOperation, OmPbmSummary } from '../types';
 /** The kinds that work on a restore or on what it left behind. */
 const RESTORE_KINDS = [RESTORE_CHECK, RESTORE_RUN, ALLOW_WRITES];
 
-const BUSY_TITLE = 'This cluster already has an operation in progress.';
+export const BUSY_TITLE = 'This cluster already has an operation in progress.';
 
 type PbmAction =
   | 'install'
@@ -281,6 +281,27 @@ export const PbmActionDialog = ({
   );
 };
 
+/** Whether another kind of operation at work on the cluster keeps it from starting an offered action. */
+export const pbmActionsBusy = (
+  offered: OfferedAction[],
+  clusterOps: OmOperation[]
+): boolean =>
+  !offered[0]?.reopen &&
+  clusterOps.some((op) => !PBM_KINDS.includes(op.kind) && isOperationBusy(op));
+
+/** Why Back up now is disabled for a cluster, from its backup settings, or empty when it is not. */
+export const useBackUpNowRefusal = (summary: OmPbmSummary): string => {
+  const settings = useOmSettings({ cluster_id: summary.cluster_id });
+  return settings.isPending
+    ? 'Reading the backup settings…'
+    : backupRefusal({
+        summary,
+        settings: settings.data,
+        operations: undefined,
+        clusterId: summary.cluster_id,
+      });
+};
+
 /** Back up now, whose settings are read only once the menu that holds it is open. */
 const BackUpNowItem = ({
   summary,
@@ -292,15 +313,7 @@ const BackUpNowItem = ({
   label: string;
   onClick: () => void;
 }) => {
-  const settings = useOmSettings({ cluster_id: summary.cluster_id });
-  const refusal = settings.isPending
-    ? 'Reading the backup settings…'
-    : backupRefusal({
-        summary,
-        settings: settings.data,
-        operations: undefined,
-        clusterId: summary.cluster_id,
-      });
+  const refusal = useBackUpNowRefusal(summary);
   return <GatedMenuItem {...item} refusal={busy ? BUSY_TITLE : refusal} />;
 };
 
@@ -326,11 +339,7 @@ export const PbmActions = ({
     (op) => op.cluster_id === summary.cluster_id
   );
   const offered = pbmActionsOf(summary, clusterOps);
-  const busy =
-    !offered[0]?.reopen &&
-    clusterOps.some(
-      (op) => !PBM_KINDS.includes(op.kind) && isOperationBusy(op)
-    );
+  const busy = pbmActionsBusy(offered, clusterOps);
 
   if (offered.length === 0) {
     return null;

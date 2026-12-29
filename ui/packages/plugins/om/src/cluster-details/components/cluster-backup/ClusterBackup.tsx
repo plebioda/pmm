@@ -14,36 +14,419 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
+import type { ReactNode } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { useAuth } from '@pmm-extensions/api';
+import { formatTimestamp } from '@pmm-extensions/framework';
+import { useClusterBackups } from '../../../backupHooks';
+import {
+  BACKUP_STORAGE_KEY,
+  findSetting,
+  isSettingSet,
+} from '../../../backupSettings';
+import {
+  BACKUP_OWNER_OPERATIONS,
+  BACKUP_STATUS_COLOR,
+  BACKUP_STATUS_LABEL,
+  backupAgents,
+  storageText,
+} from '../../../backups';
+import { BackupBadge } from '../../../components/BackupBadge';
+import { ScheduleChips } from '../../../components/BackupScheduleDialog';
+import {
+  BackupsButton,
+  BackupsDialog,
+} from '../../../components/BackupsDialog';
+import { BackupSettingsButton } from '../../../components/BackupSettingsDialog';
+import { ClusterRestoreChips } from '../../../components/ClusterRestoreState';
+import {
+  BUSY_TITLE,
+  PbmActionDialog,
+  pbmActionsBusy,
+  pbmActionsOf,
+  useBackUpNowRefusal,
+  type OfferedAction,
+} from '../../../components/PbmActions';
+import { PbmAtRestIcon } from '../../../components/PbmNotices';
+import { useRowDialog } from '../../../components/RowDialogHost';
+import {
+  GatedMenuItem,
+  RowOverflowMenu,
+} from '../../../components/RowOverflowMenu';
 import { ClusterBackupCell } from '../../../fleet-clusters-tab/components/cluster-backup-cell';
+import { formatBytes } from '../../../format';
+import { useOmOperations } from '../../../operationHooks';
 import {
   pbmByClusterId,
   pbmSummaryOf,
+  unencryptedPbmMembers,
   useClusterPbmSummaries,
 } from '../../../pbmHooks';
-import type { OmClusterRow } from '../../../types';
+import { useOmAdminSettings, useOmSettings } from '../../../settingsHooks';
+import type { OmClusterRow, OmPbmSummary } from '../../../types';
 import { Messages } from '../../ClusterDetails.messages';
 import { SectionHeader } from '../section-header';
 
 const { backup: copy } = Messages;
 
-/** The cluster's backup state and controls, as its row in Fleet shows them; needs a RowDialogHost. */
+const RECENT_PAGE = { pageIndex: 0, pageSize: 5 };
+
+/** Whether PBM runs on the cluster without PMM having installed it, so PMM offers it nothing. */
+const installedElsewhere = (summary: OmPbmSummary): boolean =>
+  summary.state !== 'not_installed' &&
+  !summary.installed_by_operations &&
+  summary.backup_owner !== BACKUP_OWNER_OPERATIONS;
+
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <Stack gap={0.5} sx={{ minWidth: 0 }}>
+    <Typography variant="overline" color="text.secondary" lineHeight={1.5}>
+      {label}
+    </Typography>
+    {children}
+  </Stack>
+);
+
+const Line = ({ children }: { children: ReactNode }) => (
+  <Typography variant="body2" color="text.secondary">
+    {children}
+  </Typography>
+);
+
+const PbmFact = ({ summary }: { summary: OmPbmSummary }) => {
+  const agents = backupAgents(summary);
+  const versions = [...new Set(agents.map((agent) => agent.version))].filter(
+    Boolean
+  );
+  const owner = summary.installed_by_operations
+    ? copy.installedByPmm
+    : summary.state === 'not_installed'
+      ? copy.notInstalled
+      : copy.installedElsewhere;
+  return (
+    <Fact label={copy.pbm}>
+      <Stack direction="row" alignItems="center" gap={0.5}>
+        <BackupBadge summary={summary} />
+        <PbmAtRestIcon members={unencryptedPbmMembers(summary)} />
+      </Stack>
+      {versions.length > 0 && <Line>{copy.versions(versions)}</Line>}
+      {agents.length > 0 && (
+        <Line>
+          {copy.agentsUp(
+            agents.filter((agent) => agent.ok).length,
+            agents.length
+          )}
+        </Line>
+      )}
+      <Line>{owner}</Line>
+    </Fact>
+  );
+};
+
+// The storage's details are admin-only, so others see only whether it is set.
+const StorageFact = ({ summary }: { summary: OmPbmSummary }) => {
+  const { isAdmin } = useAuth();
+  const scope = { cluster_id: summary.cluster_id };
+  const viewerRead = useOmSettings(scope, { enabled: !isAdmin });
+  const adminRead = useOmAdminSettings(scope, { enabled: isAdmin });
+  const settings = isAdmin ? adminRead.data : viewerRead.data;
+  const storage =
+    storageText(settings) ||
+    (isSettingSet(findSetting(settings, BACKUP_STORAGE_KEY))
+      ? copy.storageSet
+      : copy.storageNotSet);
+  const pitr = summary.pitr?.running
+    ? copy.pitrRunning
+    : summary.pitr?.configured
+      ? copy.pitrStopped
+      : copy.pitrOff;
+  return (
+    <Fact label={copy.storage}>
+      <Typography variant="body2">{storage}</Typography>
+      <Line>{pitr}</Line>
+    </Fact>
+  );
+};
+
+const LastBackupFact = ({ summary }: { summary: OmPbmSummary }) => (
+  <Fact label={copy.lastBackup}>
+    <Typography variant="body2">
+      {summary.last_backup
+        ? `${summary.last_backup.name} (${summary.last_backup.status})`
+        : copy.noBackup}
+    </Typography>
+    {summary.read_at && <Line>{copy.inStorage(summary.backup_count)}</Line>}
+    {summary.running && (
+      <Line>
+        {copy.running(summary.running.type, summary.running.name ?? '')}
+      </Line>
+    )}
+  </Fact>
+);
+
+const When = ({ value }: { value: string | null | undefined }) => {
+  const at = formatTimestamp(value);
+  return at ? <span title={at.title}>{at.display}</span> : <>-</>;
+};
+
+/** The cluster's newest backups; the full list, with restore and delete, is behind the Backups button. */
+const RecentBackups = ({ clusterId }: { clusterId: string }) => {
+  const { data, isPending, isError } = useClusterBackups(
+    clusterId,
+    RECENT_PAGE
+  );
+  const backups = data?.backups ?? [];
+  let body: ReactNode;
+  if (isPending) {
+    body = <Line>{copy.recentLoading}</Line>;
+  } else if (isError) {
+    body = <Line>{copy.recentFailed}</Line>;
+  } else if (backups.length === 0) {
+    body = <Line>{copy.noBackups}</Line>;
+  } else {
+    body = (
+      <Stack component="ul" gap={0.75} sx={{ m: 0, p: 0, listStyle: 'none' }}>
+        {backups.map((backup) => (
+          <Stack
+            component="li"
+            key={backup.backup_id}
+            direction="row"
+            alignItems="center"
+            columnGap={1.5}
+            flexWrap="wrap"
+            data-testid="om-recent-backup"
+          >
+            <Typography variant="body2" sx={{ minWidth: 170 }}>
+              <When value={backup.started_at} />
+            </Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ minWidth: 80 }}
+            >
+              {backup.type}
+            </Typography>
+            <Chip
+              size="small"
+              variant="outlined"
+              label={BACKUP_STATUS_LABEL[backup.status]}
+              color={BACKUP_STATUS_COLOR[backup.status]}
+            />
+            <Typography variant="body2" color="text.secondary">
+              {formatBytes(backup.size_bytes)}
+            </Typography>
+          </Stack>
+        ))}
+      </Stack>
+    );
+  }
+  return (
+    <Stack gap={1}>
+      <Typography variant="subtitle2" component="h3">
+        {copy.recent}
+      </Typography>
+      {body}
+    </Stack>
+  );
+};
+
+/** An offered action as a button, with why it is disabled beside it. */
+const ActionButton = ({
+  label,
+  refusal,
+  primary,
+  onClick,
+}: {
+  label: string;
+  refusal: string;
+  primary: boolean;
+  onClick: () => void;
+}) => (
+  <Tooltip title={refusal} disableInteractive>
+    <Box component="span">
+      <Button
+        size="small"
+        variant={primary ? 'contained' : 'outlined'}
+        disabled={refusal !== ''}
+        onClick={onClick}
+      >
+        {label}
+      </Button>
+    </Box>
+  </Tooltip>
+);
+
+const BackUpNowButton = ({
+  summary,
+  busy,
+  ...rest
+}: {
+  summary: OmPbmSummary;
+  busy: boolean;
+  label: string;
+  primary: boolean;
+  onClick: () => void;
+}) => {
+  const refusal = useBackUpNowRefusal(summary);
+  return <ActionButton {...rest} refusal={busy ? BUSY_TITLE : refusal} />;
+};
+
+/** The cluster's backup actions as buttons, uninstall behind a menu, then its backups and settings. */
+const BackupActions = ({
+  summary,
+  clusterName,
+}: {
+  summary: OmPbmSummary;
+  clusterName: string | null;
+}) => {
+  const { canMutate } = useAuth();
+  const operations = useOmOperations();
+  const dialog = useRowDialog();
+  const clusterOps = (operations.data ?? []).filter(
+    (op) => op.cluster_id === summary.cluster_id
+  );
+  const offered = canMutate ? pbmActionsOf(summary, clusterOps) : [];
+  const busy = pbmActionsBusy(offered, clusterOps);
+  const open = (item: OfferedAction) =>
+    dialog.open(
+      <PbmActionDialog
+        item={item}
+        clusterId={summary.cluster_id}
+        clusterName={clusterName}
+        onChooseBackup={() =>
+          dialog.open(
+            <BackupsDialog
+              clusterId={summary.cluster_id}
+              clusterName={clusterName}
+              choosing
+              onClose={dialog.close}
+            />
+          )
+        }
+        onClose={dialog.close}
+      />
+    );
+  const inline = offered.filter((item) => item.action !== 'uninstall');
+  const tucked = offered.filter((item) => item.action === 'uninstall');
+  return (
+    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+      {inline.map((item, index) => {
+        const props = {
+          label: item.label,
+          primary: index === 0,
+          onClick: () => open(item),
+        };
+        return item.action === 'backup' && !item.reopen ? (
+          <BackUpNowButton
+            key={item.label}
+            summary={summary}
+            busy={busy}
+            {...props}
+          />
+        ) : (
+          <ActionButton
+            key={item.label}
+            {...props}
+            refusal={busy && !item.reopen ? BUSY_TITLE : ''}
+          />
+        );
+      })}
+      <BackupsButton summary={summary} clusterName={clusterName} />
+      <BackupSettingsButton
+        clusterId={summary.cluster_id}
+        clusterName={clusterName}
+      />
+      {tucked.length > 0 && (
+        <RowOverflowMenu label={copy.more}>
+          {(close) =>
+            tucked.map((item) => (
+              <GatedMenuItem
+                key={item.label}
+                label={item.label}
+                refusal={busy ? BUSY_TITLE : ''}
+                onClick={() => {
+                  open(item);
+                  close();
+                }}
+              />
+            ))
+          }
+        </RowOverflowMenu>
+      )}
+    </Stack>
+  );
+};
+
+const BackupPanel = ({
+  summary,
+  clusterName,
+}: {
+  summary: OmPbmSummary;
+  clusterName: string | null;
+}) => (
+  <Stack gap={2}>
+    <Stack direction="row" gap={1} flexWrap="wrap">
+      <ClusterRestoreChips summary={summary} />
+      <ScheduleChips
+        clusterId={summary.cluster_id}
+        clusterName={clusterName}
+        schedule={summary.schedule}
+      />
+    </Stack>
+    <Box
+      sx={{
+        display: 'grid',
+        gap: 3,
+        gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
+      }}
+    >
+      <PbmFact summary={summary} />
+      <StorageFact summary={summary} />
+      <LastBackupFact summary={summary} />
+    </Box>
+    {installedElsewhere(summary) && (
+      <Alert severity="info" data-testid="om-pbm-elsewhere">
+        {copy.external}
+      </Alert>
+    )}
+    <RecentBackups clusterId={summary.cluster_id} />
+  </Stack>
+);
+
+/** The cluster's backup state, actions and newest backups, or why it has none; needs a RowDialogHost. */
 export const ClusterBackup = ({ cluster }: { cluster: OmClusterRow }) => {
   const { data, isError } = useClusterPbmSummaries();
   const summary = pbmSummaryOf(cluster.om_cluster_id, pbmByClusterId(data));
+  const clusterName = cluster.cluster_name ?? null;
   return (
     <Paper variant="outlined" sx={{ p: 2 }} data-testid="om-cluster-backup">
-      <SectionHeader title={copy.title} caption={copy.caption} />
-      {cluster.om_cluster_id ? (
-        <ClusterBackupCell
-          cluster={{ ...cluster, pbm_summary: summary }}
-          pbmFailed={isError}
-        />
-      ) : (
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="center"
+        gap={1}
+        flexWrap="wrap"
+        sx={{ mb: 2 }}
+      >
+        <SectionHeader title={copy.title} caption={copy.caption} sx={{}} />
+        {summary && (
+          <BackupActions summary={summary} clusterName={clusterName} />
+        )}
+      </Stack>
+      {!cluster.om_cluster_id ? (
         <Typography variant="body2" color="text.secondary">
           {copy.notManaged}
         </Typography>
+      ) : summary ? (
+        <BackupPanel summary={summary} clusterName={clusterName} />
+      ) : (
+        <ClusterBackupCell cluster={cluster} pbmFailed={isError} />
       )}
     </Paper>
   );

@@ -95,6 +95,31 @@ export const Messages = {
     caption: 'Percona Backup for MongoDB',
     notManaged:
       'Operations backs up only the clusters it manages. Start managing this cluster to back it up from here.',
+    pbm: 'PBM',
+    storage: 'Storage',
+    lastBackup: 'Last backup',
+    installedByPmm: 'Installed by PMM',
+    installedElsewhere: 'Installed outside PMM',
+    notInstalled: 'Not installed',
+    versions: (versions: string[]) => `Version ${versions.join(', ')}`,
+    agentsUp: (up: number, total: number) => `${up} of ${total} agents up`,
+    storageNotSet: 'Not set',
+    storageSet: 'Set; details are for admins',
+    pitrRunning: 'PITR on',
+    pitrStopped: 'PITR set, not running',
+    pitrOff: 'PITR off',
+    noBackup: 'None yet',
+    inStorage: (count: number) =>
+      `${count} ${pluralize(count, 'backup')} in storage`,
+    running: (type: string, name: string) =>
+      `PBM is running a ${type}${name ? ` (${name})` : ''}`,
+    external:
+      'PBM runs on this cluster, but PMM did not install it. PMM backs up only clusters where it installed PBM, and it cannot take over a PBM installed some other way yet.',
+    recent: 'Recent backups',
+    recentLoading: 'Reading the backups…',
+    recentFailed: 'The backups could not be read.',
+    noBackups: 'No backups yet.',
+    more: 'More backup actions',
   },
   glance: {
     title: (type: string) => `${type} at a glance`,
