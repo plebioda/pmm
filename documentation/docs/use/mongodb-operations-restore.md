@@ -25,7 +25,7 @@ PMM brings back its own access to the cluster after the restore, so that it can 
 
 ## Prerequisites
 
-To restore a backup, you need the [Admin role](../admin/roles/index.md). Other signed-in users can follow a restore: they click **Backups** in the cluster's **Backup** column, then **Show restore**. They don't see which databases, users, and applications it concerns.
+To restore a backup, you need the [Admin role](../admin/roles/index.md). Other signed-in users can follow a restore: they click **Backups** in the cluster's **Backup** section, then **Show restore**. They don't see which databases, users, and applications it concerns.
 
 Before you restore a cluster, make sure that:
 
@@ -53,14 +53,15 @@ PMM can't stop the applications that use the cluster. Before you confirm the res
 PMM first checks what the restore would change. The check changes nothing. To restore a backup:
 {.power-number}
 
-1. Go to **MongoDB > Operations > Fleet**, select the **Clusters** tab, and click **Backups** in the cluster's **Backup** column.
-2. Open the actions menu in the backup's row and click **Restore**. If the action is disabled, hover over it to see why.
-3. Read the report. It shows the time that the cluster goes back to, the databases that are deleted, the warnings, and how the cluster differs from the backup. If PMM can't block all writes, or can't tell, the warnings say so. If the backup can't be restored now, the report lists what to solve first. Solve it, then click **Check again**.
-4. Click **Continue**. PMM checks every member. If the check is more than an hour old, run it again first.
-5. Read the confirmation. If applications are connected, or if PMM can't tell, stop them and select the checkbox. If the cluster has a backup policy, choose whether its scheduled backups resume when the restore succeeds.
-6. Type the phrase that the dialog shows, then click **Restore**. If nobody confirms within an hour, PMM cancels the restore and changes nothing.
+1. Go to **MongoDB > Operations > Fleet**, select the **Clusters** tab, and click the badge in the cluster's **Backup** column. The cluster's page opens at its **Backup** section.
+2. Click **Backups**.
+3. Open the actions menu in the backup's row and click **Restore**. If the action is disabled, hover over it to see why.
+4. Read the report. It shows the time that the cluster goes back to, the databases that are deleted, the warnings, and how the cluster differs from the backup. If PMM can't block all writes, or can't tell, the warnings say so. If the backup can't be restored now, the report lists what to solve first. Solve it, then click **Check again**.
+5. Click **Continue**. PMM checks every member. If the check is more than an hour old, run it again first.
+6. Read the confirmation. If applications are connected, or if PMM can't tell, stop them and select the checkbox. If the cluster has a backup policy, choose whether its scheduled backups resume when the restore succeeds.
+7. Type the phrase that the dialog shows, then click **Restore**. If nobody confirms within an hour, PMM cancels the restore and changes nothing.
 
-You can close the dialog at any time after that, and PMM goes on with the restore. To open it again, open the actions menu in the cluster's **Backup** column and click **Show restore**. After the restore has ended, click **Show last restore** in the same menu. PMM shows its result until a newer restore begins. While the restore runs, the cluster shows **Restoring**, and its MongoDB monitoring is off.
+You can close the dialog at any time after that, and PMM goes on with the restore. To open it again, click **Show restore** in the cluster's **Backup** section. After the restore has ended, click **Show last restore** there. PMM shows its result until a newer restore begins. While the restore runs, the cluster's **Backup** column shows **Restoring**, and the cluster's MongoDB monitoring is off.
 
 Right before the restore starts, PMM checks the cluster once more. If there is a database that you didn't confirm, or something that prevents the restore, the restore fails without changing the data. PMM reads the list of databases again after it blocks writes, so that it also finds a database that an application created in the meantime. On a cluster with very many collections, this can take several minutes, and writes stay blocked while it runs.
 
@@ -124,7 +125,7 @@ What happens to the block after a restore fails depends on the data:
 Check the data first, because allowing writes doesn't repair it. To allow writes:
 {.power-number}
 
-1. In the cluster's **Backup** column, click **Backups**.
+1. In the cluster's **Backup** section, click **Backups**.
 2. In the notice about the write block, click **Allow writes**, then confirm.
 
 If PMM can't lift the block, connect to the primary as a user with the `root` role and run the following command. After a restore, this user has the password from the backup. PMM sees the change at its next scan:

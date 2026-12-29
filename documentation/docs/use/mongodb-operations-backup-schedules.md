@@ -61,8 +61,8 @@ If someone else changes the policy of one of these clusters or projects while yo
 To choose the policy from the cluster:
 {.power-number}
 
-1. Go to **MongoDB > Operations > Fleet** and select the **Clusters** tab.
-2. In the cluster's **Backup** column, click **Backups**, then **Backup schedule**.
+1. Go to **MongoDB > Operations > Fleet**, select the **Clusters** tab, and click the badge in the cluster's **Backup** column. The cluster's page opens at its **Backup** section.
+2. Click **Backups**, then **Backup schedule**.
 3. Choose the policy in **Backup policy**. The dialog shows each rule and when its next backup is due.
 
 A policy takes no backup for a time that passed before you chose it. The same applies after a pause ends, and after a rule changes its schedule or is switched on again.
@@ -85,7 +85,7 @@ The **History** in the **Backup schedule** dialog shows what happened at each ti
 
 To see the operation of a backup, click **Show**. Only administrators have this button.
 
-If something needs your attention, the **Backup** column on the **Clusters** tab shows it:
+If something needs your attention, the cluster's **Backup** section shows one of these messages:
 
 | Message | Meaning |
 |---------|---------|
@@ -97,6 +97,8 @@ If something needs your attention, the **Backup** column on the **Clusters** tab
 | **Backups overdue** | A rule got no good backup for two due times. |
 | **Scheduled backup failed**, **not good**, **skipped**, or **missed** | The last scheduled backup of a rule went wrong. **Not good** means that the backup is incomplete or that PBM shows it with an error. |
 | **Old backups not deleted** | PMM failed to delete an old backup at least three times and tries again once a day, or PMM hasn't been able to delete old backups for an hour or more. The storage can fill up. |
+
+On the **Clusters** tab, the cluster's **Backup** column shows only the errors among them: **Rule not read**, **Backups overdue**, and **Scheduled backup failed** or **not good**.
 
 To see the reason, point to the message. To open the backup schedule, click it.
 
@@ -127,7 +129,7 @@ When a policy begins to apply to a cluster, the cluster can have backups that th
 To allow the deletion:
 {.power-number}
 
-1. In the cluster's **Backup** column, click **Backups**. An icon in the **Warnings** column marks the backups that wait.
+1. In the cluster's **Backup** section, click **Backups**. An icon in the **Warnings** column marks the backups that wait.
 2. Click **Backup schedule**, then **Allow deletion**.
 3. Check how many backups PMM deletes now, how many it keeps for up to an hour because they were just checked for a restore, how many after the next good backup, and when the oldest and the newest of them were taken. Then click **Allow deletion of** with the number of backups. To delete nothing, click **Keep them**.
 

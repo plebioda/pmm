@@ -238,6 +238,12 @@ A healthy cluster can still be close to a problem. To catch it early, click **Sh
 - **Oplog window**: red means that the window is shorter than 1 hour. A secondary that is down for longer than the window needs a full resync.
 - **Min conn. free**: close to zero means that a member is running out of connections.
 
+### Check backups across the fleet
+
+For each managed cluster, the **Backup** column shows one badge. **Active** means that PBM is configured and its storage holds at least one backup. **Configured** means that PBM is configured, but its storage has no backup yet. If something needs your attention, such as a restore, backup settings that PBM doesn't have yet, or a failed scheduled backup, the badge shows that instead.
+
+To see the details and act on them, click the badge. The cluster's page opens at its [**Backup** section](#back-up-the-cluster).
+
 ### Focus on part of a large fleet
 
 To work on one environment or version at a time, use the filters above the table. A cluster must match every filter that you set, and any of the values that you select in one filter. To share the filtered view, copy the page URL.

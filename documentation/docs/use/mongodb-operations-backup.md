@@ -5,17 +5,17 @@
 
 Use Operations for MongoDB to take a backup of a managed MongoDB cluster on demand, check the backups in its storage, and delete the ones you no longer need. To take backups on a schedule, see [Schedule backups of managed MongoDB clusters](mongodb-operations-backup-schedules.md). PMM runs Percona Backup for MongoDB (PBM) on the cluster's own hosts to do this.
 
-This page covers clusters that show **Managed** next to their name on **MongoDB > Operations > Fleet**. Its steps use the **Backup** column on the **Clusters** tab, and the **Backup** section of a [cluster's details page](mongodb-operations.md#back-up-the-cluster) has the same controls. To bring a cluster back to one of its backups, see [Restore managed MongoDB clusters](mongodb-operations-restore.md). For the backups that you start from the **Backup** page, see [Back up and restore](../backup/index.md).
+This page covers clusters that show **Managed** next to their name on **MongoDB > Operations > Fleet**. Its steps use the **Backup** section of a [cluster's details page](mongodb-operations.md#back-up-the-cluster). To open it, click the badge in the cluster's **Backup** column on the **Clusters** tab. To bring a cluster back to one of its backups, see [Restore managed MongoDB clusters](mongodb-operations-restore.md). For the backups that you start from the **Backup** page, see [Back up and restore](../backup/index.md).
 
 ## Prerequisites
 
 Any signed-in PMM user can see a cluster's backups. To take or delete a backup, you need the [Admin role](../admin/roles/index.md).
 
-Before you take the first backup, use the **Backup** column on the **Clusters** tab to make sure that:
+Before you take the first backup, use the cluster's **Backup** section to make sure that:
 
-- PMM installed PBM on the cluster. If it didn't, open the actions menu in the column and click **Install PBM**. PMM installs PBM 2.18.0.
+- PMM installed PBM on the cluster. If it didn't, click **Install PBM**. PMM installs PBM 2.18.0.
 - **Back up this cluster** is on in the cluster's **Backup settings**, and a storage is set there.
-- The storage settings are applied to PBM. If they aren't, click **Configure PBM** in the actions menu, review the change, and click **Approve and apply**.
+- The storage settings are applied to PBM. If they aren't, click **Configure PBM**, review the change, and click **Approve and apply**.
 
 Each cluster needs its own storage path. PMM refuses to configure or back up a cluster whose path is the same as another cluster's, contains it, or lies inside it.
 
@@ -97,8 +97,8 @@ To delete a key that stayed, on each host:
 PMM takes a full logical backup while the cluster keeps serving. To take one:
 {.power-number}
 
-1. Go to **MongoDB > Operations > Fleet** and select the **Clusters** tab.
-2. In the cluster's **Backup** column, click **Backups**, then **Back up now**. If the button is disabled, the dialog shows why.
+1. Go to **MongoDB > Operations > Fleet**, select the **Clusters** tab, and click the badge in the cluster's **Backup** column. The cluster's page opens at its **Backup** section.
+2. Click **Backups**, then **Back up now**. If the button is disabled, the dialog shows why.
 3. Check the storage and how many backup agents are ready. If the cluster has a backup policy, choose the rule that keeps the backup in **Keep the backup by**, or **No rule** to keep it until you delete it. Then click **Back up now** again.
 4. Follow the steps in the dialog. You can close it at any time, and PMM goes on watching the backup. To open the dialog again, click **Show backup** at the top of the cluster's list of backups.
 
@@ -111,7 +111,7 @@ When the backup ends, the dialog says that it is done, and the list shows its si
 
 ## Check the list of backups
 
-To see a cluster's backups, click **Backups** in its **Backup** column. The list includes the backups that PMM took and the ones that it found in the cluster's storage, for example backups taken with the `pbm` command. The **Taken by** column shows **PMM**, **PMM, on schedule**, or **Found in storage**, with the rule that keeps the backup. The **Restore point** column shows the time that a restore of the backup brings the data back to.
+To see a cluster's backups, click **Backups** in its **Backup** section. The list includes the backups that PMM took and the ones that it found in the cluster's storage, for example backups taken with the `pbm` command. The **Taken by** column shows **PMM**, **PMM, on schedule**, or **Found in storage**, with the rule that keeps the backup. The **Restore point** column shows the time that a restore of the backup brings the data back to.
 
 The **Status** column shows one of the following states:
 
@@ -140,7 +140,7 @@ PMM keeps a backup until you delete it, unless a rule of a backup policy keeps i
 To delete a backup:
 {.power-number}
 
-1. In the cluster's **Backup** column, click **Backups**.
+1. In the cluster's **Backup** section, click **Backups**.
 2. Open the actions menu in the backup's row and click **Delete backup**. If the action is disabled, hover over it to see why.
 3. Check the backup's name, its size, and who took it. If PMM didn't take the backup, delete it only if you know whose it is, because it may belong to another cluster.
 4. Click **Delete backup**. When PBM no longer lists the backup, it also leaves the list in PMM.
@@ -157,7 +157,7 @@ After you change the cluster's storage settings, you can delete a backup only af
 
 ## Uninstall PBM
 
-To uninstall PBM from a cluster, open the actions menu in the cluster's **Backup** column and click **Uninstall PBM**. The backups in the storage and the cluster's backup settings are kept.
+To uninstall PBM from a cluster, click **⋮** in the cluster's **Backup** section and click **Uninstall PBM**. The backups in the storage and the cluster's backup settings are kept.
 
 !!! warning "Save your own encryption key first"
     PMM removes the storage keys that it placed on the hosts and deletes the key that you typed for this cluster. A key set for its project or for all clusters stays. PMM also removes every storage key and encryption key from PBM's records in the cluster's database, including keys that you set yourself. If PBM encrypts your backups with a key that you set, save that key before you uninstall. You can't read those backups without it.
@@ -209,7 +209,7 @@ To apply the backup settings again:
 1. If a backup, a delete, or a restore failed for this reason, abandon its operation.
 2. Make sure that `pbm-agent` runs on every member that holds data.
 3. If **Back up this cluster** is off in the cluster's **Backup settings**, switch it on, because PMM doesn't apply the settings while it is off.
-4. Click **Configure PBM** in the actions menu, even if the settings are unchanged, then click **Approve and apply**. PBM reads the storage anew, and backups that lack files get a warning.
+4. In the cluster's **Backup** section, click **Configure PBM**, even if the settings are unchanged, then click **Approve and apply**. If PBM already has the settings, **Configure PBM** is under **⋮**. PBM reads the storage anew, and backups that lack files get a warning.
 
 If a delete from PMM doesn't finish and a later delete outside PMM stops, PMM can take the later one for its own. This is possible until a backup, a restore, or another delete from PMM finishes, or you apply the backup settings again. After you delete backups with the `pbm` command and `pbm-agent` stops, apply the settings again in any case.
 
