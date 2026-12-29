@@ -64,6 +64,9 @@ export const OM_ROUTE_CLUSTER = 'clusters/:clusterId';
 export const clusterPath = (base: string, clusterId: string) =>
   `${base}/${generatePath(OM_ROUTE_CLUSTER, { clusterId })}`;
 
+/** The id of the cluster page's backup section, which a link to the page can scroll to. */
+export const CLUSTER_BACKUP_SECTION = 'backup';
+
 /** PMM pages outside Operations, under the shell's router basename. */
 export const FIRED_ALERTS_PAGE = '/alerting/status';
 export const ADVISORS_PAGE = '/advisors/insights';

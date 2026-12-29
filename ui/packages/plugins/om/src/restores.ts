@@ -179,6 +179,82 @@ export const partlyRestoredOf = (
   return summary.partly_restored_uncertain ? 'maybe' : true;
 };
 
+/** The statuses of a restore that has begun to change the cluster or may do so. */
+const RESTORING: readonly OmOperation['status'][] = [
+  'queued',
+  'running',
+  'cancelling',
+];
+
+export const isRestoring = (openRestore: OmOperation | undefined): boolean =>
+  !!openRestore && RESTORING.includes(openRestore.status);
+
+export const BLOCKED_ELSEWHERE =
+  'Writes are blocked on this cluster, not by PMM';
+
+export interface RestoreChip {
+  label: string;
+  color: 'error' | 'warning' | 'info';
+  /** Shown on hover and focus. */
+  title?: string;
+  variant: 'filled' | 'outlined';
+  testId: string;
+}
+
+/** What a restore did to a cluster, as chips, the most pressing first; none for a cluster without one. */
+export const restoreChips = (
+  summary: OmPbmSummary,
+  openRestore: OmOperation | undefined
+): RestoreChip[] => {
+  const {
+    partly_restored_since: partlySince,
+    writes_blocked_since: blockedSince,
+    writes_blocked_elsewhere: blockedElsewhere,
+  } = summary;
+  const restoring = isRestoring(openRestore);
+  const chips: RestoreChip[] = [];
+  if (partlySince) {
+    chips.push({
+      label:
+        partlyRestoredOf(summary) === 'maybe'
+          ? 'May be partly restored'
+          : 'Partly restored',
+      color: 'error',
+      title: `Do not use this cluster. Since ${exactTime(partlySince)}`,
+      variant: 'filled',
+      testId: 'om-partly-restored',
+    });
+  }
+  // A running restore blocks writes itself.
+  if ((blockedSince || blockedElsewhere) && !restoring) {
+    chips.push({
+      label: 'Write block on',
+      color: 'warning',
+      title: `${
+        blockedSince
+          ? `PMM's write block is on since ${exactTime(blockedSince)}`
+          : BLOCKED_ELSEWHERE
+      }: ${WRITE_BLOCK_EFFECT}`,
+      variant: 'filled',
+      testId: 'om-writes-blocked',
+    });
+  }
+  if (openRestore) {
+    const failed = openRestore.status === 'failed';
+    chips.push({
+      label: failed
+        ? 'Restore failed'
+        : restoring
+          ? 'Restoring'
+          : 'Restore not started',
+      color: failed ? 'warning' : 'info',
+      variant: 'outlined',
+      testId: 'om-restore-open',
+    });
+  }
+  return chips;
+};
+
 const PARTLY_RESTORED = 'Partly restored: do not use this cluster.';
 
 export const partlyRestoredText = (partlyRestored: PartlyRestored): string =>

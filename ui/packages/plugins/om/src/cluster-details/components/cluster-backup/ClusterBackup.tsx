@@ -14,7 +14,8 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -63,7 +64,8 @@ import {
   GatedMenuItem,
   RowOverflowMenu,
 } from '../../../components/RowOverflowMenu';
-import { ClusterBackupCell } from '../../../fleet-clusters-tab/components/cluster-backup-cell';
+import { Unavailable } from '../../../components/Unavailable';
+import { CLUSTER_BACKUP_SECTION } from '../../../constants';
 import { formatBytes } from '../../../format';
 import { useOmOperations } from '../../../operationHooks';
 import {
@@ -413,8 +415,21 @@ export const ClusterBackup = ({ cluster }: { cluster: OmClusterRow }) => {
   const { data, isError } = useClusterPbmSummaries();
   const summary = pbmSummaryOf(cluster.om_cluster_id, pbmByClusterId(data));
   const clusterName = cluster.cluster_name ?? null;
+  const { hash } = useLocation();
+  const section = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hash === `#${CLUSTER_BACKUP_SECTION}`) {
+      section.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [hash]);
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} data-testid="om-cluster-backup">
+    <Paper
+      ref={section}
+      id={CLUSTER_BACKUP_SECTION}
+      variant="outlined"
+      sx={{ p: 2 }}
+      data-testid="om-cluster-backup"
+    >
       <Stack
         direction="row"
         justifyContent="space-between"
@@ -435,7 +450,9 @@ export const ClusterBackup = ({ cluster }: { cluster: OmClusterRow }) => {
       ) : summary ? (
         <BackupPanel summary={summary} clusterName={clusterName} />
       ) : (
-        <ClusterBackupCell cluster={cluster} pbmFailed={isError} />
+        <Unavailable
+          reason={isError ? 'backup_unavailable' : 'backup_pending'}
+        />
       )}
     </Paper>
   );

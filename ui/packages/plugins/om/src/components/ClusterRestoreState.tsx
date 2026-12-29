@@ -32,17 +32,18 @@ import { ALLOW_WRITES, isFailedRestore, openRestoreOf } from '../backups';
 import { exactTime } from '../format';
 import { useOmOperations } from '../operationHooks';
 import {
+  BLOCKED_ELSEWHERE,
   RESTART_AGENTS,
   WRITE_BLOCK_EFFECT,
+  isRestoring,
   partlyRestoredOf,
+  restoreChips,
 } from '../restores';
 import type { OmOperation, OmPbmSummary } from '../types';
 
 /** Lifts a write block without PMM, as pmm-managed names it. */
 const ALLOW_WRITES_COMMAND =
   'db.adminCommand({ setUserWriteBlockMode: 1, global: false })';
-
-const BLOCKED_ELSEWHERE = 'Writes are blocked on this cluster, not by PMM';
 
 const LiftByHand = ({
   intro,
@@ -66,16 +67,6 @@ const LiftByHand = ({
   </>
 );
 
-/** The statuses of a restore that has begun to change the cluster or may do so. */
-const RESTORING: readonly OmOperation['status'][] = [
-  'queued',
-  'running',
-  'cancelling',
-];
-
-const isRestoring = (openRestore: OmOperation | undefined): boolean =>
-  !!openRestore && RESTORING.includes(openRestore.status);
-
 /** Why a partly restored cluster cannot be marked as repaired now, else empty. */
 const repairRefusalOf = (openRestore: OmOperation | undefined): string => {
   if (!openRestore) {
@@ -89,70 +80,35 @@ const repairRefusalOf = (openRestore: OmOperation | undefined): string => {
 /** What a restore did to a cluster, as chips for its row; none for a cluster without one. */
 export const ClusterRestoreChips = ({ summary }: { summary: OmPbmSummary }) => {
   const operations = useOmOperations();
-  const open = openRestoreOf(operations.data, summary.cluster_id);
-  const restoring = isRestoring(open);
-  const {
-    partly_restored_since: partlySince,
-    writes_blocked_since: blockedSince,
-    writes_blocked_elsewhere: blockedElsewhere,
-  } = summary;
-  if (!partlySince && !blockedSince && !blockedElsewhere && !open) {
+  const chips = restoreChips(
+    summary,
+    openRestoreOf(operations.data, summary.cluster_id)
+  );
+  if (chips.length === 0) {
     return null;
   }
   return (
     <Stack direction="row" sx={{ gap: 0.5, flexWrap: 'wrap' }}>
-      {partlySince && (
-        <Tooltip
-          describeChild
-          title={`Do not use this cluster. Since ${exactTime(partlySince)}`}
-        >
+      {chips.map(({ label, color, title, variant, testId }) => {
+        const chip = (
           <Chip
-            tabIndex={0}
+            key={testId}
+            tabIndex={title ? 0 : undefined}
             size="small"
-            color="error"
-            label={
-              partlyRestoredOf(summary) === 'maybe'
-                ? 'May be partly restored'
-                : 'Partly restored'
-            }
-            data-testid="om-partly-restored"
+            variant={variant}
+            color={color}
+            label={label}
+            data-testid={testId}
           />
-        </Tooltip>
-      )}
-      {/* A running restore blocks writes itself. */}
-      {(blockedSince || blockedElsewhere) && !restoring && (
-        <Tooltip
-          describeChild
-          title={`${
-            blockedSince
-              ? `PMM's write block is on since ${exactTime(blockedSince)}`
-              : BLOCKED_ELSEWHERE
-          }: ${WRITE_BLOCK_EFFECT}`}
-        >
-          <Chip
-            tabIndex={0}
-            size="small"
-            color="warning"
-            label="Write block on"
-            data-testid="om-writes-blocked"
-          />
-        </Tooltip>
-      )}
-      {open && (
-        <Chip
-          size="small"
-          variant="outlined"
-          color={open.status === 'failed' ? 'warning' : 'info'}
-          label={
-            open.status === 'failed'
-              ? 'Restore failed'
-              : restoring
-                ? 'Restoring'
-                : 'Restore not started'
-          }
-          data-testid="om-restore-open"
-        />
-      )}
+        );
+        return title ? (
+          <Tooltip key={testId} describeChild title={title}>
+            {chip}
+          </Tooltip>
+        ) : (
+          chip
+        );
+      })}
     </Stack>
   );
 };

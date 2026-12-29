@@ -35,7 +35,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FLEET_NOT_COLLECTED, OPERATIONS_DOC_URL } from '../constants';
 import { FleetClustersTab } from './FleetClustersTab';
 import { cluster, mixedEstate, service, topology } from '../../tests/fixtures';
-import { asReadOnlyReader } from '../../tests/auth';
 import { PmmTheme } from '../../tests/testUtils';
 
 const { useStorageKeys } = vi.hoisted(() => ({ useStorageKeys: vi.fn() }));
@@ -69,50 +68,6 @@ vi.mock('../operationHooks', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useOmOperations: () => ({ data: operations.current }),
 }));
-
-const { configureMounts, settingsMounts } = vi.hoisted(() => ({
-  configureMounts: { current: 0 },
-  settingsMounts: { current: 0 },
-}));
-
-// The admin read counts the real settings dialog's mounts; it stays pending, so no form renders.
-vi.mock('../settingsHooks', async (importOriginal) => {
-  const { useEffect } = await import('react');
-  return {
-    ...(await importOriginal<Record<string, unknown>>()),
-    useOmSettings: () => ({ isPending: true, isError: false }),
-    useOmAdminSettings: () => {
-      useEffect(() => {
-        settingsMounts.current += 1;
-      }, []);
-      return { isPending: true, isError: false };
-    },
-  };
-});
-
-// A stand-in that counts its mounts, so a test can tell a dialog kept open from one remounted.
-vi.mock('../components/ConfigurePbmDialog', async () => {
-  const { useEffect } = await import('react');
-  return {
-    ConfigurePbmDialog: ({
-      clusterName,
-      onClose,
-    }: {
-      clusterName: string | null;
-      onClose: () => void;
-    }) => {
-      useEffect(() => {
-        configureMounts.current += 1;
-      }, []);
-      return (
-        <div role="dialog" aria-label={`Configure PBM on ${clusterName}`}>
-          <button onClick={onClose}>Close</button>
-        </div>
-      );
-    },
-    ConfigurePbmProgress: () => null,
-  };
-});
 
 vi.mock('../storageKeyHooks', () => ({
   useStorageKeys,
@@ -319,13 +274,14 @@ describe('FleetClustersTab', () => {
     expect(screen.queryByText('Could not read scan results')).toBeNull();
   });
 
-  it('shows a managed cluster its backup state, a monitored one none', () => {
+  it('shows a managed cluster its backup state as one link to its backup section, a monitored one none', () => {
     useOmTopology.mockReturnValue({
       data: topology([
         {
           env_name: 'production',
           clusters: [
             cluster({
+              id: 'alpha-id',
               name: 'alpha',
               managed: true,
               om_cluster_id: 'c-alpha',
@@ -348,250 +304,11 @@ describe('FleetClustersTab', () => {
         reason: '',
         storage_type: 's3',
         backup_count: 1,
-        stale: false,
-      },
-    ];
-    renderPage();
-
-    const rowFor = (name: string) =>
-      clusterRows().find((row) =>
-        row.textContent?.includes(name)
-      ) as HTMLElement;
-    expect(
-      within(rowFor('alpha')).getByTestId('om-pbm-state')
-    ).toHaveTextContent('Configured');
-    expect(within(rowFor('bravo')).queryByTestId('om-pbm-state')).toBeNull();
-  });
-
-  it.each([
-    [{ state: 'BACKUP_SCHEDULE_STATE_PAUSED' }, 'Backups paused'],
-    [{ state: 'BACKUP_SCHEDULE_STATE_NO_RULE_ON' }, 'No scheduled backups'],
-    [
-      { state: 'BACKUP_SCHEDULE_STATE_ACTIVE', unreadable_rules: 1 },
-      'Rule not read',
-    ],
-    [null, 'Schedule not read'],
-  ])('shows what is wrong with the schedule %o', (schedule, label) => {
-    useOmTopology.mockReturnValue({
-      data: topology([
-        {
-          env_name: 'production',
-          clusters: [
-            cluster({
-              name: 'alpha',
-              managed: true,
-              om_cluster_id: 'c-alpha',
-              services: [service({ service_name: 'alpha-1' })],
-            }),
-          ],
-        },
-      ]),
-      isPending: false,
-      isError: false,
-    });
-    pbmSummaries.current = [
-      {
-        cluster_id: 'c-alpha',
-        state: 'read',
-        reason: '',
-        storage_type: 's3',
-        backup_count: 1,
-        stale: false,
-        schedule,
-      },
-    ];
-    renderPage();
-
-    expect(screen.getByTestId('om-schedule-chips')).toHaveTextContent(label);
-  });
-
-  it('offers a managed cluster its backup action, and warns where the password cannot be encrypted at rest', () => {
-    useOmTopology.mockReturnValue({
-      data: topology([
-        {
-          env_name: 'production',
-          clusters: [
-            cluster({
-              name: 'alpha',
-              managed: true,
-              om_cluster_id: 'c-alpha',
-              services: [service({ service_name: 'alpha-1' })],
-            }),
-          ],
-        },
-      ]),
-      isPending: false,
-      isError: false,
-    });
-    pbmSummaries.current = [
-      {
-        cluster_id: 'c-alpha',
-        state: 'not_configured',
-        reason: '',
-        storage_type: '',
-        backup_count: 0,
         stale: false,
         installed_by_operations: true,
         backup_owner: 'operations',
-        members: [
-          {
-            member_id: 'm-1',
-            host: 'alpha-1',
-            installed: true,
-            uri_on_command_line: false,
-            seen: true,
-            connection_form: 'group_file',
-          },
-        ],
-      },
-    ];
-    renderPage();
-
-    const row = clusterRows().find((r) =>
-      r.textContent?.includes('alpha')
-    ) as HTMLElement;
-    expect(within(row).getByTestId('om-pbm-at-rest-icon')).toBeInTheDocument();
-    fireEvent.click(
-      within(row).getByRole('button', { name: /Backup actions for/ })
-    );
-    expect(
-      screen.getByRole('menuitem', { name: 'Uninstall PBM' })
-    ).toBeInTheDocument();
-  });
-
-  it.each([
-    [
-      'the Configure PBM dialog',
-      (row: HTMLElement) => {
-        fireEvent.click(
-          within(row).getByRole('button', { name: 'Backup actions for alpha' })
-        );
-        fireEvent.click(
-          screen.getByRole('menuitem', { name: 'Configure PBM' })
-        );
-      },
-      'Configure PBM on alpha',
-      configureMounts,
-    ],
-    [
-      'the backup settings dialog',
-      (row: HTMLElement) =>
-        fireEvent.click(
-          within(row).getByRole('button', { name: 'Backup settings for alpha' })
-        ),
-      'Backup settings for alpha',
-      settingsMounts,
-    ],
-  ])(
-    'keeps %s open, mounted once, while a re-sort moves its row',
-    (_what, openDialog, dialogName, mounts) => {
-      const estate = (zuluDown: boolean) =>
-        topology([
-          {
-            env_name: 'production',
-            clusters: [
-              cluster({
-                id: 'row-alpha',
-                name: 'alpha',
-                managed: true,
-                om_cluster_id: 'c-alpha',
-                services: [service({ service_name: 'alpha-1' })],
-              }),
-              cluster({
-                id: 'row-zulu',
-                name: 'zulu',
-                services: [
-                  service({
-                    service_name: 'zulu-1',
-                    ...(zuluDown ? down : {}),
-                  }),
-                ],
-              }),
-            ],
-          },
-        ]);
-      mounts.current = 0;
-      useOmTopology.mockReturnValue({
-        data: estate(false),
-        isPending: false,
-        isError: false,
-      });
-      pbmSummaries.current = [
-        {
-          cluster_id: 'c-alpha',
-          state: 'read',
-          reason: '',
-          storage_type: 's3',
-          backup_count: 0,
-          stale: false,
-          installed_by_operations: true,
-          backup_owner: 'operations',
-          configure: { state: 'applied', operation_id: 'op-1' },
-        },
-      ];
-      const { rerender } = renderPage();
-      expect(clusterNames()).toEqual(['alpha', 'zulu']);
-      openDialog(clusterRows()[0]);
-      expect(
-        screen.getByRole('dialog', { name: dialogName })
-      ).toBeInTheDocument();
-
-      // A member of the other cluster goes down, so it now sorts first.
-      useOmTopology.mockReturnValue({
-        data: estate(true),
-        isPending: false,
-        isError: false,
-      });
-      rerender(
-        <MemoryRouter>
-          <FleetClustersTab />
-        </MemoryRouter>
-      );
-      expect(clusterNames({ hidden: true })).toEqual(['zulu', 'alpha']);
-      expect(
-        screen.getByRole('dialog', { name: dialogName })
-      ).toBeInTheDocument();
-      expect(mounts.current).toBe(1);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-      expect(screen.queryByRole('dialog', { name: dialogName })).toBeNull();
-    }
-  );
-
-  it.each([
-    ['an admin', () => {}],
-    ['a viewer', asReadOnlyReader],
-  ])('offers %s the backup settings of a managed cluster', (_who, as) => {
-    as();
-    useOmTopology.mockReturnValue({
-      data: topology([
-        {
-          env_name: 'production',
-          clusters: [
-            cluster({
-              name: 'alpha',
-              managed: true,
-              om_cluster_id: 'c-alpha',
-              services: [service({ service_name: 'alpha-1' })],
-            }),
-            cluster({
-              name: 'bravo',
-              services: [service({ service_name: 'bravo-1' })],
-            }),
-          ],
-        },
-      ]),
-      isPending: false,
-      isError: false,
-    });
-    pbmSummaries.current = [
-      {
-        cluster_id: 'c-alpha',
-        state: 'not_configured',
-        reason: '',
-        storage_type: '',
-        backup_count: 0,
-        stale: false,
+        configure: { state: 'applied', operation_id: 'op-1' },
+        schedule: { state: 'BACKUP_SCHEDULE_STATE_PAUSED' },
       },
     ];
     renderPage();
@@ -600,15 +317,16 @@ describe('FleetClustersTab', () => {
       clusterRows().find((row) =>
         row.textContent?.includes(name)
       ) as HTMLElement;
+    const badge = within(rowFor('alpha')).getByRole('link', {
+      name: 'Backup of alpha: Active. Open its backup section',
+    });
+    expect(badge).toHaveAttribute('href', '/clusters/alpha-id#backup');
+    expect(rowFor('alpha')).not.toHaveTextContent(/Backups|Backups paused/);
     expect(
-      within(rowFor('alpha')).getByRole('button', {
-        name: 'Backup settings for alpha',
-      })
-    ).toBeInTheDocument();
+      within(rowFor('alpha')).queryByRole('button', { name: /Backup/ })
+    ).toBeNull();
     expect(
-      within(rowFor('bravo')).queryByRole('button', {
-        name: /Backup settings for/,
-      })
+      within(rowFor('bravo')).queryByTestId('om-cluster-backup-state')
     ).toBeNull();
   });
 
@@ -1132,6 +850,45 @@ describe('FleetClustersTab', () => {
         expect(query(router).get('clusters.f.health')).toBe(
           '["critical","unknown"]'
         )
+      );
+    });
+
+    it('filters by backup state, Active apart from Configured', async () => {
+      useOmTopology.mockReturnValue({
+        data: topology([
+          {
+            env_name: 'production',
+            clusters: [
+              cluster({
+                name: 'alpha',
+                managed: true,
+                om_cluster_id: 'c-alpha',
+                services: [service({ service_name: 'alpha-1' })],
+              }),
+              cluster({
+                name: 'zulu',
+                managed: true,
+                om_cluster_id: 'c-zulu',
+                services: [service({ service_name: 'zulu-1' })],
+              }),
+            ],
+          },
+        ]),
+        isPending: false,
+        isError: false,
+      });
+      const read = { state: 'read', reason: '', storage_type: 's3' };
+      pbmSummaries.current = [
+        { ...read, cluster_id: 'c-alpha', backup_count: 2, stale: false },
+        { ...read, cluster_id: 'c-zulu', backup_count: 0, stale: false },
+      ];
+      const router = renderAt('/fleet');
+
+      pick('Backup', 'Active');
+
+      expect(clusterNames()).toEqual(['alpha']);
+      await waitFor(() =>
+        expect(query(router).get('clusters.f.backup')).toBe('["active"]')
       );
     });
 

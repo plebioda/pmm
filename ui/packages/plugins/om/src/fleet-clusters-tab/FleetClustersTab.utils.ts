@@ -25,6 +25,7 @@ import {
 } from '../constants';
 import { clusterHealthRank, compareVersions } from '../topology';
 import type { OmClusterRow, OmProcessRole } from '../types';
+import { fleetBackupState } from './components/cluster-backup-cell/ClusterBackupCell.utils';
 import {
   MIXED_VERSIONS,
   TYPE_FILTER_VALUE,
@@ -153,7 +154,7 @@ const FILTER_VALUE: Record<
   (row: OmClusterRow) => string | string[] | undefined
 > = {
   health: (row) => row.health,
-  backup: (row) => row.pbm_summary?.state,
+  backup: (row) => fleetBackupState(row.pbm_summary),
   type: (row) => TYPE_FILTER_VALUE[row.type],
   env_name: getEnvironmentValue,
   versions: (row) => row.versions,

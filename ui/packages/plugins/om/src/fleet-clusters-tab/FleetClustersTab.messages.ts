@@ -157,6 +157,15 @@ export const Messages = {
       `Below ${limit}: a secondary down longer than this needs a full resync`,
   },
   updateAvailable: 'Update available',
+  backup: {
+    active: 'Active',
+    noBackup: 'PBM is configured, and its storage has no backup yet.',
+    stale: 'Stale',
+    staleTitle:
+      'PMM has not read PBM on this cluster for a while, so its backup state may be out of date.',
+    open: (cluster: string, state: string) =>
+      `Backup of ${cluster}: ${state}. Open its backup section`,
+  },
   search: 'Filter clusters by name',
   clearSearch: 'Clear search',
   noMatch: 'No cluster matches the search and filters.',

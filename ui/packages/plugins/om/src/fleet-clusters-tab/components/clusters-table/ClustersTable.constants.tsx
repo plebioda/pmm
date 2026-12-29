@@ -18,11 +18,10 @@
 import type { ReactNode } from 'react';
 import Stack from '@mui/material/Stack';
 import type { MRT_ColumnDef, MRT_SortingFn } from 'material-react-table';
-import { pbmStateRank } from '../../../constants';
 import { withTooltip } from '../../../components/HeaderTooltip';
 import { Percent } from '../../../components/Metric';
 import { Unavailable } from '../../../components/Unavailable';
-import type { OmClusterRow, OmPbmState } from '../../../types';
+import type { OmClusterRow } from '../../../types';
 import { Messages } from '../../FleetClustersTab.messages';
 import type {
   ClustersTableMeta,
@@ -37,6 +36,11 @@ import {
   filterBy,
 } from '../../FleetClustersTab.utils';
 import { ClusterBackupCell } from '../cluster-backup-cell';
+import {
+  type FleetBackupState,
+  fleetBackupState,
+  fleetBackupStateRank,
+} from '../cluster-backup-cell/ClusterBackupCell.utils';
 import { ClusterHealthCell } from '../cluster-health-cell';
 import { ClusterMembersCell } from '../cluster-members-cell';
 import { ClusterNameLink } from '../cluster-name-link';
@@ -122,16 +126,16 @@ export const CLUSTER_COLUMNS: MRT_ColumnDef<OmClusterRow>[] = [
     Cell: ({ row: { original } }) => <ClusterHealthCell cluster={original} />,
   },
   {
-    accessorFn: (row) => row.pbm_summary?.state,
+    accessorFn: (row) => fleetBackupState(row.pbm_summary),
     id: 'backup',
     header: columns.backup,
-    size: 290,
+    size: 190,
     sortUndefined: 'last',
     filterFn: filterBy('backup'),
     // Worst posture first ascending, by rank rather than the state's spelling.
     sortingFn: (rowA, rowB, columnId) =>
-      pbmStateRank(rowA.getValue<OmPbmState>(columnId)) -
-      pbmStateRank(rowB.getValue<OmPbmState>(columnId)),
+      fleetBackupStateRank(rowA.getValue<FleetBackupState>(columnId)) -
+      fleetBackupStateRank(rowB.getValue<FleetBackupState>(columnId)),
     Cell: ({ row: { original }, table }) => (
       <ClusterBackupCell
         cluster={original}

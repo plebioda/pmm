@@ -1004,6 +1004,61 @@ describe('ClusterDetailsPage', () => {
       ).toEqual(['Uninstall PBM']);
     });
 
+    it.each([
+      ['an admin', () => {}],
+      ['a viewer', asReadOnlyReader],
+    ])('offers %s the backup settings', (_who, as) => {
+      as();
+      managed();
+      pbmSummaries.current = [summary];
+      renderPage('rs-id');
+
+      expect(button('Backup settings for reporting')).toBeInTheDocument();
+    });
+
+    it('warns where PBM’s password cannot be encrypted at rest', () => {
+      managed();
+      pbmSummaries.current = [
+        {
+          ...summary,
+          members: [
+            {
+              member_id: 'm-1',
+              host: 'rpt-1',
+              installed: true,
+              uri_on_command_line: false,
+              seen: true,
+              connection_form: 'group_file',
+            },
+          ],
+        },
+      ];
+      renderPage('rs-id');
+
+      expect(
+        within(section()).getByTestId('om-pbm-at-rest-icon')
+      ).toBeInTheDocument();
+    });
+
+    it('scrolls to the backup section only when the link asks for it', () => {
+      const scrollIntoView = vi.fn();
+      // jsdom does not scroll.
+      Element.prototype.scrollIntoView = scrollIntoView;
+      try {
+        managed();
+        pbmSummaries.current = [summary];
+        const { unmount } = renderPage('rs-id');
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        unmount();
+
+        renderPage('rs-id#backup');
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView.mock.contexts[0]).toBe(section());
+      } finally {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    });
+
     it('offers Install PBM where the cluster has none', () => {
       managed();
       pbmSummaries.current = [
