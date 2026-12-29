@@ -106,6 +106,10 @@ const (
 	pbmImpactPrefix   = "The storage path of this cluster was fixed at its first backup; the path template and a rename do not change it."
 	pbmImpactKeys     = "PMM stores the keys on each member for pbm-agent and restarts pbm-agent there, one member at a time. They " +
 		"are not written to PBM's configuration."
+	pbmImpactKeysOnHosts = "PMM stores the keys on %s for pbm-agent and restarts pbm-agent there, one member at a time. They are not " +
+		"written to PBM's configuration."
+	pbmImpactKeysUnsure = "PMM does not know whether the keys are in place on %s. Where they are not, it stores them again and restarts " +
+		"pbm-agent."
 	pbmImpactKeysOnly = "PBM's configuration stays as it is. Each backup agent checks the storage as it starts, and PMM stops at the " +
 		"first member the storage refuses."
 	pbmImpactKeysCleanedUp = "PMM removes what an earlier change of the storage key left on the members, one at a time. pbm-agent restarts " +
@@ -952,6 +956,8 @@ func (s *Service) GetBackupConfigurePlan(
 		return nil, notFound
 	}
 	var resp *omv1.GetBackupConfigurePlanResponse
+	var params pbmParams
+	var keyKnown bool
 	err := s.db.InTransactionContext(ctx, nil, func(tx *reform.TX) error {
 		op, _, err := getOperation(tx.Querier, operationID)
 		if errors.Is(err, models.ErrNotFound) {
@@ -960,7 +966,7 @@ func (s *Service) GetBackupConfigurePlan(
 		if err != nil {
 			return err
 		}
-		params := pbmParamsOf(op)
+		params = pbmParamsOf(op)
 		if op.Kind != pbmConfigureKind || params.Configure == nil {
 			return notFound
 		}
@@ -989,6 +995,8 @@ func (s *Service) GetBackupConfigurePlan(
 		if len(unsettled) > 0 && known != nil {
 			known, possible = nil, append(possible, *known)
 		}
+		hasKey := func(config models.AcceptedBackupConfig) bool { return config.KeyRef == desired.KeyRef }
+		keyKnown = slices.ContainsFunc(unsettled, hasKey) || (backup.Config != nil && hasKey(*backup.Config))
 		resp = &omv1.GetBackupConfigurePlanResponse{
 			OperationId:      op.ID,
 			ClusterId:        params.ClusterID,
@@ -1004,7 +1012,60 @@ func (s *Service) GetBackupConfigurePlan(
 	if err != nil {
 		return nil, enactError(err)
 	}
+	if !pbmPutsKey(params) {
+		return resp, nil
+	}
+	if !keyKnown {
+		resp.Impact = append(resp.Impact, pbmImpactKeys)
+		return resp, nil
+	}
+	impact, err := s.storedKeyImpact(ctx, params, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	resp.Impact = append(resp.Impact, impact...)
 	return resp, nil
+}
+
+// storedKeyImpact returns what a configure does on the members with a storage key PMM applied before: the hosts that get it
+// again and those where only the step can tell.
+func (s *Service) storedKeyImpact(ctx context.Context, params pbmParams, now time.Time) ([]string, error) {
+	store, err := readStorageKeyStore(s.db.Querier)
+	if err != nil {
+		return nil, err
+	}
+	readCtx, cancel := context.WithTimeout(ctx, pbmWaitingReadWait)
+	defer cancel()
+	scans, err := s.memberKeyScans(readCtx, store, params.ClusterID)
+	if err != nil {
+		return nil, err
+	}
+	key, err := readClusterStorageKey(s.db.Querier, store, params.ClusterID, &models.AcceptedBackupConfig{KeyRef: params.Keys.KeyRef}, scans, now)
+	if err != nil {
+		return nil, err
+	}
+	var again, unsure []string
+	for _, member := range params.Members {
+		if !slices.Contains(params.Keys.Members, member.MemberID) {
+			continue
+		}
+		i := slices.IndexFunc(key.members, func(m memberStorageKey) bool { return m.member.ID == member.MemberID })
+		switch {
+		case i < 0 || key.members[i].state == omv1.MemberStorageKeyState_MEMBER_STORAGE_KEY_STATE_NOT_KNOWN || key.members[i].unknownSince != nil:
+			unsure = append(unsure, member.Host)
+		case key.members[i].state != omv1.MemberStorageKeyState_MEMBER_STORAGE_KEY_STATE_IN_PLACE || key.members[i].replacedLeft ||
+			key.members[i].noDropIn:
+			again = append(again, member.Host)
+		}
+	}
+	var impact []string
+	if len(again) > 0 {
+		impact = append(impact, fmt.Sprintf(pbmImpactKeysOnHosts, pbmNamedHosts(again)))
+	}
+	if len(unsure) > 0 {
+		impact = append(impact, fmt.Sprintf(pbmImpactKeysUnsure, pbmNamedHosts(unsure)))
+	}
+	return impact, nil
 }
 
 // pbmConfigChanges lists each configuration key whose value changes and each storage key's state, sorted by key; a key only
@@ -1081,7 +1142,7 @@ func pbmLeafJSON(document map[string]any, key string) string {
 }
 
 // pbmConfigureImpact returns what applying a configuration over the cluster's accepted backup, or over one PBM may hold
-// instead, does, one sentence each.
+// instead, does, one sentence each; what storing a storage key does is left out, as that depends on the members.
 func pbmConfigureImpact(
 	accepted models.AcceptedBackup, unsettled []models.AcceptedBackupConfig, desired models.AcceptedBackupConfig, params pbmParams,
 ) []string {
@@ -1107,10 +1168,7 @@ func pbmConfigureImpact(
 	if accepted.Prefix != nil {
 		impact = append(impact, pbmImpactPrefix)
 	}
-	switch {
-	case pbmPutsKey(params):
-		impact = append(impact, pbmImpactKeys)
-	case params.Keys != nil:
+	if params.Keys != nil && !pbmPutsKey(params) {
 		impact = append(impact, pbmImpactKeysRemoved)
 	}
 	return impact
