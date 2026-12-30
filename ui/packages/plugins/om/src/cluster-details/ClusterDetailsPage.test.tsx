@@ -1291,10 +1291,20 @@ describe('ClusterDetailsPage', () => {
       ).toBeInTheDocument();
     });
 
-    it('says why a PBM that PMM did not install offers nothing', () => {
+    it('says why a PBM that PMM did not install offers nothing, and hides the settings PMM would apply', () => {
       managed();
       pbmSummaries.current = [
         { ...summary, installed_by_operations: false, backup_owner: '' },
+      ];
+      clusterBackups.current = [
+        {
+          backup_id: 'b1',
+          name: '2026-12-29T09:00:00Z',
+          status: 'BACKUP_STATUS_DONE',
+          type: 'logical',
+          origin: 'BACKUP_ORIGIN_FOUND',
+          started_at: '2026-12-29T09:00:00Z',
+        },
       ];
       renderPage('rs-id');
 
@@ -1302,9 +1312,18 @@ describe('ClusterDetailsPage', () => {
       expect(
         within(section()).getByTestId('om-pbm-elsewhere')
       ).toHaveTextContent('PMM did not install it');
-      for (const name of ['Install PBM', 'Back up now', 'Configure PBM']) {
+      for (const name of [
+        'Install PBM',
+        'Back up now',
+        'Configure PBM',
+        /^Restore backup/,
+      ]) {
         expect(within(section()).queryByRole('button', { name })).toBeNull();
       }
+      for (const fact of ['Policy', 'Storage']) {
+        expect(within(section()).queryByText(fact)).toBeNull();
+      }
+      expect(section()).toHaveTextContent('Last backup');
     });
 
     it('lists the newest five backups', () => {

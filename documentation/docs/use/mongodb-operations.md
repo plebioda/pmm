@@ -240,7 +240,7 @@ A healthy cluster can still be close to a problem. To catch it early, click **Sh
 
 ### Check backups across the fleet
 
-For each managed cluster, the **Backup** column shows one badge. **Active** means that PBM is configured and its storage holds at least one backup. **Configured** means that PBM is configured, but its storage has no backup yet. **No scheduled backups** means that PBM is configured, but no backup policy takes backups of the cluster, and **Backups paused** that its scheduled backups are paused. If something needs your attention, such as a restore, backup settings that PBM doesn't have yet, or a failed scheduled backup, the badge shows that instead.
+For each managed cluster, the **Backup** column shows one badge. **Active** means that PBM is configured and its storage holds at least one backup. **Configured** means that PBM is configured, but its storage has no backup yet. **No scheduled backups** means that PBM is configured, but no backup policy takes backups of the cluster, and **Backups paused** that its scheduled backups are paused. **PBM outside PMM** means that PBM runs on the cluster but PMM did not install it, so PMM takes no backups of it. If something needs your attention, such as a restore, backup settings that PBM doesn't have yet, or a failed scheduled backup, the badge shows that instead.
 
 To see the details and act on them, click the badge. The cluster's page opens at its [**Backup** section](#back-up-the-cluster).
 
@@ -298,7 +298,7 @@ The section shows:
 - **Policy**: the backup policy that the cluster follows, with a link to the **Backup policies** page, where the policy is set, and when the next scheduled backup is due
 - **Recent backups**: the five newest backups, with their type, status, size, and what took them: a rule of a backup policy, **On demand**, or **Found in storage**
 
-If PBM runs on the cluster but PMM didn't install it, the section says so and offers no backup actions. PMM backs up only the clusters where it installed PBM.
+If PBM runs on the cluster but PMM didn't install it, the section says so and offers no backup actions. It then shows only **PBM**, **Last backup**, and **Recent backups**, because PMM doesn't apply its storage or policy to that PBM. PMM backs up only the clusters where it installed PBM.
 
 In the **Backup** section, you can:
 

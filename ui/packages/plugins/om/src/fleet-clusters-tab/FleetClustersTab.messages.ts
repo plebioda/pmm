@@ -161,6 +161,9 @@ export const Messages = {
     active: 'Active',
     unscheduled: 'No scheduled backups',
     paused: 'Backups paused',
+    outside: 'PBM outside PMM',
+    outsideTitle:
+      'PBM runs on this cluster, but PMM did not install it, so PMM takes no backups of it.',
     noBackup: 'PBM is configured, and its storage has no backup yet.',
     stale: 'Stale',
     staleTitle:

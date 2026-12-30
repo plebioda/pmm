@@ -47,7 +47,6 @@ import {
   scopeName,
 } from '../../../backupSettings';
 import {
-  BACKUP_OWNER_OPERATIONS,
   BACKUP_STATUS_COLOR,
   BACKUP_STATUS_LABEL,
   backupAgents,
@@ -97,6 +96,7 @@ import {
   useClusterPbmSummaries,
 } from '../../../pbmHooks';
 import { useRestore } from '../../../restoreHooks';
+import { pbmOutsidePmm } from '../../../pbmOwnership';
 import { partlyRestoredOf } from '../../../restores';
 import { useOmAdminSettings, useOmSettings } from '../../../settingsHooks';
 import type {
@@ -113,12 +113,6 @@ import { ClusterPolicyChoice } from './ClusterPolicyChoice';
 const { backup: copy } = Messages;
 
 const RECENT_PAGE = { pageIndex: 0, pageSize: 5 };
-
-/** Whether PBM runs on the cluster without PMM having installed it, so PMM offers it nothing. */
-const installedElsewhere = (summary: OmPbmSummary): boolean =>
-  summary.state !== 'not_installed' &&
-  !summary.installed_by_operations &&
-  summary.backup_owner !== BACKUP_OWNER_OPERATIONS;
 
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <Stack gap={0.5} sx={{ minWidth: 0 }}>
@@ -348,9 +342,12 @@ const useRestoreRefusal = (summary: OmPbmSummary) => {
 const RecentBackups = ({
   summary,
   clusterName,
+  restorable,
 }: {
   summary: OmPbmSummary;
   clusterName: string | null;
+  /** Whether PMM restores on this cluster; it restores only where it owns PBM. */
+  restorable: boolean;
 }) => {
   const clusterId = summary.cluster_id;
   const { canMutate } = useAuth();
@@ -432,7 +429,7 @@ const RecentBackups = ({
             >
               <BackupOrigin backup={backup} policies={policies.data} />
             </Typography>
-            {canMutate && (
+            {canMutate && restorable && (
               <ActionButton
                 label={copy.restore}
                 ariaLabel={copy.restoreBackup(backup.name)}
@@ -674,44 +671,56 @@ const BackupPanel = ({
 }: {
   summary: OmPbmSummary;
   clusterName: string | null;
-}) => (
-  <Stack gap={2}>
-    <Stack direction="row" gap={1} flexWrap="wrap">
-      <ClusterRestoreChips summary={summary} />
-      <ScheduleChips
-        clusterId={summary.cluster_id}
+}) => {
+  // PMM neither configures nor schedules a PBM it does not own, so its settings would mislead.
+  const outside = pbmOutsidePmm(summary);
+  return (
+    <Stack gap={2}>
+      {outside && (
+        <Alert severity="info" data-testid="om-pbm-elsewhere">
+          {copy.external}
+        </Alert>
+      )}
+      <Stack direction="row" gap={1} flexWrap="wrap">
+        <ClusterRestoreChips summary={summary} />
+        {!outside && (
+          <ScheduleChips
+            clusterId={summary.cluster_id}
+            clusterName={clusterName}
+            schedule={summary.schedule}
+          />
+        )}
+      </Stack>
+      <RestoreNotices summary={summary} clusterName={clusterName} />
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 3,
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            lg: 'repeat(4, minmax(0, 1fr))',
+          },
+        }}
+      >
+        <PbmFact summary={summary} />
+        {!outside && <StorageFact summary={summary} />}
+        <LastBackupFact summary={summary} />
+        {!outside && (
+          <ScheduleFact
+            clusterId={summary.cluster_id}
+            clusterName={clusterName ?? 'cluster'}
+          />
+        )}
+      </Box>
+      <RecentBackups
+        summary={summary}
         clusterName={clusterName}
-        schedule={summary.schedule}
+        restorable={!outside}
       />
     </Stack>
-    <RestoreNotices summary={summary} clusterName={clusterName} />
-    <Box
-      sx={{
-        display: 'grid',
-        gap: 3,
-        gridTemplateColumns: {
-          xs: '1fr',
-          sm: 'repeat(2, minmax(0, 1fr))',
-          lg: 'repeat(4, minmax(0, 1fr))',
-        },
-      }}
-    >
-      <PbmFact summary={summary} />
-      <StorageFact summary={summary} />
-      <LastBackupFact summary={summary} />
-      <ScheduleFact
-        clusterId={summary.cluster_id}
-        clusterName={clusterName ?? 'cluster'}
-      />
-    </Box>
-    {installedElsewhere(summary) && (
-      <Alert severity="info" data-testid="om-pbm-elsewhere">
-        {copy.external}
-      </Alert>
-    )}
-    <RecentBackups summary={summary} clusterName={clusterName} />
-  </Stack>
-);
+  );
+};
 
 /** The cluster's backup state, actions and newest backups, or why it has none; needs a RowDialogHost. */
 export const ClusterBackup = ({ cluster }: { cluster: OmClusterRow }) => {

@@ -33,8 +33,12 @@ const summary = (over: Partial<OmPbmSummary> = {}): OmPbmSummary =>
     stale: false,
     configure: { state: 'applied', operation_id: 'op-1' },
     schedule: { state: 'BACKUP_SCHEDULE_STATE_ACTIVE' },
+    installed_by_operations: true,
+    backup_owner: 'operations',
     ...over,
   }) as OmPbmSummary;
+
+const outside = { installed_by_operations: false, backup_owner: '' };
 
 const restore = (status: OmOperation['status']) =>
   ({ id: 'op-r', kind: 'restore_run', status }) as OmOperation;
@@ -62,6 +66,17 @@ describe('fleetBackupState', () => {
     ],
     [{ state: 'not_configured', backup_count: 3 }, 'not_configured'],
     [{ state: 'later' }, 'unknown'],
+    [
+      {
+        ...outside,
+        schedule: { state: 'BACKUP_SCHEDULE_STATE_NOT_CONFIGURED' },
+      },
+      'outside',
+    ],
+    [{ ...outside, state: 'not_configured' }, 'outside'],
+    [{ ...outside, state: 'unreadable' }, 'unreadable'],
+    [{ installed_by_operations: false }, 'active'],
+    [{ backup_owner: '' }, 'active'],
   ] as [Partial<OmPbmSummary>, string][])('reads %o as %s', (over, state) => {
     expect(fleetBackupState(summary(over))).toBe(state);
   });
@@ -70,10 +85,10 @@ describe('fleetBackupState', () => {
     expect(fleetBackupState(undefined)).toBeUndefined();
   });
 
-  it('offers No scheduled backups after the PBM problems and before Configured', () => {
+  it('offers No scheduled backups after the PBM problems, and PBM outside PMM before Active', () => {
     expect(
-      FLEET_BACKUP_STATE_OPTIONS.map(({ value }) => value).slice(-3)
-    ).toEqual(['unscheduled', 'read', 'active']);
+      FLEET_BACKUP_STATE_OPTIONS.map(({ value }) => value).slice(-4)
+    ).toEqual(['unscheduled', 'read', 'outside', 'active']);
   });
 
   it('offers Active last, after every other state', () => {
@@ -85,6 +100,20 @@ describe('fleetBackupState', () => {
 });
 
 describe('fleetBackupBadge', () => {
+  it('says PMM takes no backups of a PBM it does not own, whatever its schedule says', () => {
+    expect(
+      badge({
+        ...outside,
+        schedule: { state: 'BACKUP_SCHEDULE_STATE_NOT_CONFIGURED' },
+      })
+    ).toEqual({
+      label: 'PBM outside PMM',
+      color: 'default',
+      title:
+        'PBM runs on this cluster, but PMM did not install it, so PMM takes no backups of it.',
+    });
+  });
+
   it.each([
     ['configured with backups', {}, 'Active', 'success'],
     ['configured without one', { backup_count: 0 }, 'Configured', 'info'],

@@ -24,6 +24,7 @@ import {
   pbmConfigureChip,
 } from '../../../constants';
 import { pbmConfigureReason } from '../../../pbmHooks';
+import { pbmOutsidePmm } from '../../../pbmOwnership';
 import { restoreChips } from '../../../restores';
 import type {
   OmBackupScheduleState,
@@ -36,25 +37,34 @@ import { Messages } from '../../FleetClustersTab.messages';
 const TEXT = Messages.backup;
 
 /**
- * A managed cluster's backup state on the Fleet: PBM's own; once PBM is configured, unscheduled while no policy
- * takes backups of it, else Active once its storage has a backup.
+ * A managed cluster's backup state on the Fleet: PBM's own; outside PMM for a PBM that PMM does not own; once
+ * PBM is configured, unscheduled while no policy takes backups of it, else Active once its storage has a backup.
  */
-export type FleetBackupState = OmPbmState | 'unscheduled' | 'active';
+export type FleetBackupState =
+  | OmPbmState
+  | 'outside'
+  | 'unscheduled'
+  | 'active';
 
 /** Worst first: the order the Backup filter offers and the Backup column sorts by. */
 const FLEET_BACKUP_STATE_ORDER: FleetBackupState[] = [
   ...PBM_STATE_ORDER.flatMap((state): FleetBackupState[] =>
     state === 'read' ? ['unscheduled', state] : [state]
   ),
+  'outside',
   'active',
 ];
 
+const STATE_LABEL: Record<'outside' | 'unscheduled' | 'active', string> = {
+  outside: TEXT.outside,
+  unscheduled: TEXT.unscheduled,
+  active: TEXT.active,
+};
+
 const stateLabel = (state: FleetBackupState): string =>
-  state === 'active'
-    ? TEXT.active
-    : state === 'unscheduled'
-      ? TEXT.unscheduled
-      : PBM_STATE_LABEL[state];
+  state in STATE_LABEL
+    ? STATE_LABEL[state as keyof typeof STATE_LABEL]
+    : PBM_STATE_LABEL[state as OmPbmState];
 
 /** Schedule states in which backups run, are held only for a restore, or could not be told. */
 const SCHEDULED: OmBackupScheduleState[] = [
@@ -75,6 +85,12 @@ export const fleetBackupState = (
     return undefined;
   }
   const state = summary.state in PBM_STATE_LABEL ? summary.state : 'unknown';
+  if (
+    (state === 'read' || state === 'not_configured') &&
+    pbmOutsidePmm(summary)
+  ) {
+    return 'outside';
+  }
   if (state !== 'read') {
     return state;
   }
@@ -94,6 +110,12 @@ export interface FleetBackupBadge {
   title?: string;
 }
 
+const OUTSIDE_BADGE: FleetBackupBadge = {
+  label: TEXT.outside,
+  color: 'default',
+  title: TEXT.outsideTitle,
+};
+
 /**
  * The one badge the Fleet shows for a managed cluster's backups: the most pressing of its restore, its backup
  * settings, a stale read and its scheduled backups' errors, else its state.
@@ -106,6 +128,9 @@ export const fleetBackupBadge = (
   const [restore] = restoreChips(summary, openRestore);
   if (restore) {
     return restore;
+  }
+  if (fleetBackupState(summary) === 'outside') {
+    return OUTSIDE_BADGE;
   }
   const configure = summary.configure
     ? pbmConfigureChip(summary.configure)
@@ -129,6 +154,8 @@ export const fleetBackupBadge = (
   switch (state) {
     case 'active':
       return { label: stateLabel(state), color: 'success' };
+    case 'outside':
+      return OUTSIDE_BADGE;
     case 'unscheduled': {
       const why = summary.schedule?.state ?? 'BACKUP_SCHEDULE_STATE_NO_POLICY';
       return why === 'BACKUP_SCHEDULE_STATE_PAUSED'

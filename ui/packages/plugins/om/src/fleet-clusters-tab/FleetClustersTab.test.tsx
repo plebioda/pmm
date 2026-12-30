@@ -877,7 +877,13 @@ describe('FleetClustersTab', () => {
         isPending: false,
         isError: false,
       });
-      const read = { state: 'read', reason: '', storage_type: 's3' };
+      const read = {
+        state: 'read',
+        reason: '',
+        storage_type: 's3',
+        installed_by_operations: true,
+        backup_owner: 'operations',
+      };
       pbmSummaries.current = [
         { ...read, cluster_id: 'c-alpha', backup_count: 2, stale: false },
         { ...read, cluster_id: 'c-zulu', backup_count: 0, stale: false },
